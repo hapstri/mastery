@@ -124,7 +124,7 @@ function endSession(v){
   const saved=JSON.parse(store.getItem(key)||'null');
   if(saved?.token===v.session.token)store.removeItem(key)
  }
- v.session=null;v.classId=null;v.examDraft=null;v.className="";v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
+ v.session=null;v.classView='overview';v.classId=null;v.examDraft=null;v.className="";v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
 }
 function initPortal(){
  if(portal?.hash===location.hash)return;
@@ -179,6 +179,13 @@ function manageButton(op,label,attributes='',confirmText=''){
 function classResults(c){
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><div class="sectionhead"><div><span class="subject">${esc(c.name)}</span><h2>Kết quả học tập</h2></div><button class="btn" data-online="dash">Làm mới</button></div>`+
  (c.exams.length?c.exams.map(e=>`<section><h3>${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):'<p>Chưa giao bài.</p>'}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
+}
+const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Kho đề và giao bài',results:'Theo dõi kết quả'};
+function tutorOverview(classes){
+ const students=new Set(classes.flatMap(c=>(c.students||[]).map(s=>s.id)));
+ const counts=[['Lớp đang dạy',classes.length],['Học sinh',students.size],['Đề trong các lớp',classes.reduce((n,c)=>n+(c.exams||[]).length,0)]];
+ return `<section class="feature"><div class="featurebody"><div class="featuretext"><h1>Không gian gia sư</h1></div><div class="art"><canvas aria-hidden="true" data-art="torus"></canvas></div></div></section>
+  <div class="statgrid">${counts.map(([label,n])=>`<div class="stat"><span class="statname">${label}</span><strong>${n}</strong></div>`).join('')}</div>`
 }
 function classExams(v,c){
  const draft=v.examDraft||{},exams=c.exams||[],students=c.students||[];
@@ -259,6 +266,9 @@ function portalPage(){
    ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Đề và bài giao</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
   const selected=classes.find(c=>c.id===v.classId);
   if(selected)inner=v.classView==='results'?classResults(selected):v.classView==='exams'?classExams(v,selected):classRoster(selected);
+  else if(['roster','exams','results'].includes(v.classView)){
+   inner=`<h1>${tutorSections[v.classView]}</h1><section class="panel"><h2>Chọn lớp</h2>${classes.length?classes.map(c=>`<button class="nav" data-online="${v.classView}" data-id="${esc(c.id)}">${ic('book')}${esc(c.name)}</button>`).join(''):'<p>Bạn chưa có lớp nào.</p><button class="btn primary" data-online="class-list">Tạo lớp đầu tiên</button>'}</section>`
+  }else if(!v.classView||v.classView==='overview')inner=tutorOverview(classes)+inner;
  }else if(v.dashboard){
  const d=v.dashboard;
  inner='<div class="sectionhead"><div><span class="subject">Phụ huynh · '+esc(d.username)+'</span><h2>Tiến độ của con</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
@@ -270,12 +280,16 @@ function portalPage(){
  inner+='<p class="hint" style="margin-top:12px">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
  }else inner='<p>Đang tải lớp học…</p><button class="btn" data-online="dash">Tải lại</button>';
  $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'')+'</div></main>';
- if(v.dashboard?.role==='student'){
-  const section=v.section||'overview',icons={overview:'home',tasks:'book',progress:'chart',mistakes:'errors'};
-  const nav=Object.entries(studentSections).map(([id,label])=>`<button class="nav ${id===section?'active':''}" data-online="section" data-id="${id}">${ic(icons[id])}${label}</button>`).join('');
-  $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${modeHeader(true,'data-online="section" data-id="overview"')}<div class="navgroup">KHÔNG GIAN HỌC</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>Học sinh</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>Không gian học / ${esc(studentSections[section])}</div></header><main id="main">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
+ const tutor=v.dashboard?.role==='tutor';
+ if(tutor||v.dashboard?.role==='student'){
+  const sections=tutor?tutorSections:studentSections;
+  const section=(tutor?v.classView:v.section)||'overview';
+  const icons={overview:'home','class-list':'layers',roster:'users',exams:'book',results:'chart',tasks:'book',progress:'chart',mistakes:'errors'};
+  const action=tutor?'tutor-nav':'section',space=tutor?'Không gian gia sư':'Không gian học';
+  const nav=Object.entries(sections).map(([id,label])=>`<button class="nav ${id===section?'active':''}" data-online="${action}" data-id="${id}" ${id===section?'aria-current="page"':''}>${ic(icons[id])}${label}</button>`).join('');
+  $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${modeHeader(true,'data-online="'+action+'" data-id="overview"')}<div class="navgroup">${space.toUpperCase()}</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>${tutor?'Gia sư':'Học sinh'}</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>${space} / ${esc(sections[section])}</div></header><main id="main" class="${tutor?'tutor-main':''}">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
+  paint()
  }
- if(v.dashboard?.role==='student')paint();
  if(v.busy)document.querySelectorAll('[data-online], [data-roster] input, [data-roster] select, [data-roster] button').forEach(b=>b.disabled=true);
  for(const form of document.querySelectorAll('[data-roster]')){
   form.onsubmit=e=>{
@@ -335,7 +349,7 @@ function portalPage(){
   if(v.remember)localStorage.setItem(key+':identity',JSON.stringify({username:login.username,role:login.role}));
   v.session=login;v.dashboard=await portalCall(v,'dashboard')
  })};
- document.title='Lớp trực tuyến · Mastery'
+ document.title=tutor?(tutorSections[v.classView||'overview']+' · Mastery'):'Lớp trực tuyến · Mastery'
 }
 function portalCall(v,op,data={}){return rpc(v.c,'portal',{p_token:v.session.token,p_op:op,p_data:data})}
 async function portalWork(v,fn){
@@ -349,6 +363,12 @@ document.addEventListener('click',async e=>{
  const v=portal,op=b.dataset.online;
  if(op==='menu'){document.body.classList.toggle('menuopen');return}
  document.body.classList.remove('menuopen');
+ if(op==='tutor-nav'&&v.dashboard?.role==='tutor'&&Object.hasOwn(tutorSections,b.dataset.id)){
+  const view=b.dataset.id;
+  const selected=v.dashboard.classes.find(c=>c.id===v.classId)||(v.dashboard.classes.length===1?v.dashboard.classes[0]:null);
+  v.classId=['overview','class-list'].includes(view)?null:selected?.id;
+  v.classView=view;v.examDraft=null;v.message='';portalPage();window.scrollTo(0,0);return
+ }
  if(['roster','exams','results','class-list'].includes(op)){
   v.classView=op;v.examDraft=null;v.classId=b.dataset.id||null;v.message='';portalPage();return
  }

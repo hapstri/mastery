@@ -54,3 +54,8 @@ dialog{width:min(620px,calc(100% - 24px));max-height:90dvh;border:1px solid var(
 .mode-guide{display:grid;gap:16px}.mode-guide h3{font-size:16px}.mode-guide p{margin-top:5px;line-height:1.65}
 
 @media(max-width:600px){.rolepicker{flex-wrap:wrap}.rolepicker label{flex:1 1 auto;white-space:nowrap}}
+
+.tutor-main>form,.tutor-main>details{max-width:760px;background:var(--panel);border:1px solid var(--rule);padding:18px;margin:14px 0 24px}
+.tutor-main>section,.tutor-main>h3{margin:18px 0 10px}
+.tutor-main .listitem{flex-wrap:wrap;gap:8px}.tutor-main .listitem>strong{margin-right:auto;overflow-wrap:anywhere}
+.tutor-main .featuretext h1{line-height:1.12}.tutor-main pre{white-space:pre-wrap}
