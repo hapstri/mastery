@@ -9,7 +9,17 @@ function checkConfig(url,key){
  if(!publicKey)throw Error('Hãy dùng publishable key hoặc legacy anon key của dự án.');
  return {url:parsed.origin,key}
 }
-function savedConfig(){try{const c=JSON.parse(localStorage.getItem(cfgSlot));return checkConfig(c.url,c.key)}catch{return null}}
+const defaultClass=checkConfig(
+ 'https://sihrrapssppwujbidhmz.supabase.co',
+ 'sb_publishable_UeeKGqdPbuRcC6HNO4MjfQ_o4cQaPqX'
+);
+function savedConfig(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(cfgSlot));
+  if(saved)return checkConfig(saved.url,saved.key);
+ }catch{}
+ return defaultClass
+}
 async function rpc(c,name,args){
  let response;
  try{response=await fetch(c.url+'/rest/v1/rpc/nh_'+name,{method:'POST',credentials:'omit',redirect:'error',
