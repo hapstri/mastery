@@ -1,0 +1,169 @@
+-- Mastery | Run once in the Supabase SQL Editor as project owner.
+begin;
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+create schema if not exists nh_private;
+revoke all on schema nh_private from public, anon, authenticated;
+set local search_path = pg_catalog, nh_private;
+
+create table if not exists nh_private.classroom (
+ singleton boolean primary key default true check(singleton),
+ owner_hash bytea, revision bigint not null default 0,
+ catalog jsonb not null default '{"profiles":[],"topics":[]}'
+);
+insert into nh_private.classroom(singleton) values(true) on conflict do nothing;
+create table if not exists nh_private.accounts (
+ id uuid primary key default gen_random_uuid(), username text not null unique,
+ passhash text not null, role text not null check(role in ('student','parent')),
+ profiles text[] not null check(cardinality(profiles)>0 and (role='parent' or cardinality(profiles)=1)),
+ failures integer not null default 0, last_failure timestamptz
+);
+create table if not exists nh_private.sessions (
+ token_hash bytea primary key, account_id uuid not null references nh_private.accounts on delete cascade,
+ expires_at timestamptz not null
+);
+create index if not exists nh_sessions_expiry on nh_private.sessions(expires_at);
+create table if not exists nh_private.attempts (
+ id uuid primary key default gen_random_uuid(), profile_id text not null, topic_id text not null,
+ title text not null, questions jsonb not null, answers integer[] not null default '{}',
+ correct integer not null default 0, complete boolean not null default false,
+ started_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+create unique index if not exists nh_one_open on nh_private.attempts(profile_id,topic_id) where not complete;
+create index if not exists nh_latest on nh_private.attempts(profile_id,topic_id,started_at desc);
+revoke all on all tables in schema nh_private from public, anon, authenticated;
+alter table nh_private.classroom enable row level security;
+alter table nh_private.accounts enable row level security;
+alter table nh_private.sessions enable row level security;
+alter table nh_private.attempts enable row level security;
+
+-- Only project owner can rotate the pairing secret. Never embed it in a shared URL.
+create or replace function nh_private.rotate_owner_key() returns text
+language plpgsql set search_path = pg_catalog,nh_private as $$
+declare k text:=encode(extensions.gen_random_bytes(32),'hex');
+begin
+ update classroom set owner_hash=sha256(convert_to(k,'UTF8')) where singleton;
+ return k;
+end $$;
+
+create or replace function nh_private.summary(a nh_private.attempts) returns jsonb
+language sql stable set search_path=pg_catalog as $$
+ select jsonb_build_object('id',a.id,'profile',a.profile_id,'topic',a.topic_id,'title',a.title,
+   'answered',cardinality(a.answers),'total',jsonb_array_length(a.questions),'done',a.complete,
+   'score',case when a.complete then round(a.correct*10.0/jsonb_array_length(a.questions),1) end,'updated',a.updated_at)
+$$;
+
+create or replace function public.nh_owner(p_key text,p_op text,p_data jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path=pg_catalog,nh_private as $$
+declare c classroom; catalog_in jsonb; entry jsonb; linked text[]; username_in text; role_in text; password_in text;
+begin
+ select * into c from classroom where singleton;
+ if p_key is null or c.owner_hash is null or sha256(convert_to(p_key,'UTF8'))<>c.owner_hash then
+  raise sqlstate 'PT403' using message='Khóa quản lý chưa đúng.'; end if;
+ if p_op='publish' then
+  catalog_in:=p_data->'catalog';
+  if jsonb_typeof(catalog_in->'topics') is distinct from 'array' or jsonb_typeof(catalog_in->'profiles') is distinct from 'array'
+  then raise exception 'Danh mục không hợp lệ.'; end if;
+  for entry in select value from jsonb_array_elements(catalog_in->'topics') loop
+   if coalesce(entry->>'id','') !~ '^[a-zA-Z0-9_-]{1,90}$' or coalesce(length(entry->>'title'),0)=0
+    or jsonb_typeof(entry->'questions') is distinct from 'array' or jsonb_array_length(entry->'questions')<1
+    then raise exception 'Chuyên đề không hợp lệ.'; end if;
+   if exists(select 1 from jsonb_array_elements(entry->'questions') q where
+      jsonb_typeof(q->'text') is distinct from 'string' or jsonb_typeof(q->'options') is distinct from 'array'
+      or jsonb_array_length(q->'options')<>4 or coalesce(q->>'answer','') !~ '^[0-3]$')
+    then raise exception 'Câu hỏi không hợp lệ.'; end if;
+  end loop;
+  for entry in select value from jsonb_array_elements(catalog_in->'profiles') loop
+   if coalesce(entry->>'id','') !~ '^[a-zA-Z0-9_-]{1,90}$' or entry->>'id'='self' or coalesce(length(entry->>'name'),0)=0
+    or jsonb_typeof(entry->'assigned') is distinct from 'array' then raise exception 'Hồ sơ không hợp lệ.'; end if;
+  end loop;
+  update classroom set catalog=catalog_in,revision=revision+1 where singleton and revision=(p_data->>'revision')::bigint;
+  if not found then raise exception 'Danh mục đã đổi. Kết nối lại trước khi xuất bản.'; end if;
+ elsif p_op='create' then
+  username_in:=lower(btrim(p_data->>'username')); role_in:=p_data->>'role'; password_in:=p_data->>'password';
+  select array(select distinct jsonb_array_elements_text(p_data->'profiles')) into linked;
+  if coalesce(username_in,'') !~ '^[a-z0-9_.-]{3,48}$' or role_in is null or role_in not in ('student','parent')
+    or password_in is null or length(password_in)<8 or octet_length(password_in)>72 or cardinality(linked)=0
+    or (role_in='student' and cardinality(linked)<>1)
+    or exists(select 1 from unnest(linked) l where not exists(select 1 from jsonb_array_elements(c.catalog->'profiles') p where p->>'id'=l))
+  then raise exception 'Kiểm tra tên đăng nhập, mật khẩu và hồ sơ liên kết.'; end if;
+  insert into accounts(username,passhash,role,profiles) values(username_in,extensions.crypt(password_in,extensions.gen_salt('bf',10)),role_in,linked);
+ elsif p_op is distinct from 'status' then raise exception 'Thao tác không hợp lệ.'; end if;
+ select * into c from classroom where singleton;
+ return jsonb_build_object('revision',c.revision,'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
+ 'progress',(select coalesce(jsonb_agg(nh_private.summary(a) order by a.updated_at desc),'[]') from (select * from attempts order by updated_at desc limit 100) a));
+exception when unique_violation then raise exception 'Tên đăng nhập đã được sử dụng.';
+end $$;
+
+create or replace function public.nh_login(p_username text,p_password text,p_role text) returns jsonb
+language plpgsql security definer set search_path=pg_catalog,nh_private as $$
+declare a accounts; k text; denied jsonb:='{"error":"Tên đăng nhập, mật khẩu hoặc vai trò chưa đúng."}';
+begin
+ if p_password is null or octet_length(p_password)>72 or p_role is null or p_role not in ('student','parent') then return denied; end if;
+ select * into a from accounts where username=lower(btrim(p_username)) for update;
+ if not found then return denied; end if;
+ if a.failures>=5 and a.last_failure>now()-interval '10 minutes' then return denied; end if;
+ if a.role<>p_role or extensions.crypt(p_password,a.passhash)<>a.passhash then
+  update accounts set failures=case when last_failure>now()-interval '10 minutes' then failures+1 else 1 end,last_failure=now() where id=a.id;
+  return denied;
+ end if;
+ update accounts set failures=0,last_failure=null where id=a.id;
+ delete from sessions where expires_at<=now();
+ k:=encode(extensions.gen_random_bytes(32),'hex');
+ insert into sessions values(sha256(convert_to(k,'UTF8')),a.id,now()+interval '12 hours');
+ return jsonb_build_object('token',k,'role',a.role,'username',a.username);
+end $$;
+
+create or replace function public.nh_portal(p_token text,p_op text,p_data jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path=pg_catalog,nh_private as $$
+declare a accounts; c jsonb; prof jsonb; t jsonb; run attempts; idx integer; choice integer;
+ q jsonb; fb jsonb; result jsonb; digest_key bytea:=sha256(convert_to(p_token,'UTF8'));
+begin
+ select u.* into a from sessions s join accounts u on s.account_id=u.id where s.token_hash=digest_key and s.expires_at>now();
+ if not found then raise sqlstate 'PT401' using message='Phiên đã hết hạn. Vui lòng đăng nhập lại.'; end if;
+ if p_op='logout' then delete from sessions where token_hash=digest_key; return '{}'; end if;
+ select catalog into c from classroom where singleton;
+ if p_op='dashboard' then
+  select coalesce(jsonb_agg(jsonb_build_object('name',p->>'name','id',p->>'id','topics',(
+    select coalesce(jsonb_agg(jsonb_build_object('id',v->>'id','title',v->>'title','subject',v->>'subject',
+     'total',jsonb_array_length(v->'questions'),'progress',(select nh_private.summary(r) from attempts r
+      where r.topic_id=v->>'id' and r.profile_id=p->>'id' order by r.started_at desc limit 1))),'[]')
+     from jsonb_array_elements(c->'topics') v where (p->'assigned') ? (v->>'id')))),'[]') into result
+    from jsonb_array_elements(c->'profiles') p where p->>'id'=any(a.profiles);
+  return jsonb_build_object('role',a.role,'username',a.username,'profiles',result);
+ end if;
+ if a.role<>'student' then raise sqlstate 'PT403' using message='Hồ sơ phụ huynh chỉ có quyền xem.'; end if;
+ select value into prof from jsonb_array_elements(c->'profiles') where value->>'id'=a.profiles[1];
+ if p_op='start' then
+  select value into t from jsonb_array_elements(c->'topics') where value->>'id'=p_data->>'topic' and (prof->'assigned') ? (value->>'id');
+  if t is null then raise sqlstate 'PT403' using message='Bài này chưa được giao.'; end if;
+  -- Serialise concurrent starts for one profile/topic. Retried starts resume the open attempt.
+  perform pg_advisory_xact_lock(hashtext(a.profiles[1]),hashtext(t->>'id'));
+  select * into run from attempts where profile_id=a.profiles[1] and topic_id=t->>'id' and not complete;
+  if not found then
+   insert into attempts(profile_id,topic_id,title,questions) values(a.profiles[1],t->>'id',t->>'title',t->'questions') returning * into run;
+  end if;
+ elsif p_op='answer' then
+  select * into run from attempts where id=(p_data->>'id')::uuid and profile_id=a.profiles[1] for update;
+  if not found or not coalesce((prof->'assigned') ? run.topic_id,false) or not exists
+   (select 1 from jsonb_array_elements(c->'topics') v where v->>'id'=run.topic_id)
+   then raise sqlstate 'PT403' using message='Lượt làm bài không khả dụng.'; end if;
+  idx:=(p_data->>'index')::integer; choice:=(p_data->>'choice')::integer;
+  if choice is null or choice not between 0 and 3 or idx is null or idx<0 or idx>=jsonb_array_length(run.questions) or idx>cardinality(run.answers)
+   then raise exception 'Câu trả lời không hợp lệ.'; end if;
+  q:=run.questions->idx;
+  if idx=cardinality(run.answers) then
+   update attempts set answers=array_append(answers,choice),correct=correct+((q->>'answer')::int=choice)::int,
+     complete=idx+1=jsonb_array_length(questions),updated_at=now() where id=run.id returning * into run;
+  end if;
+  fb:=jsonb_build_object('index',idx,'choice',run.answers[idx+1],'answer',(q->>'answer')::int,'explanation',q->>'explanation','options',q->'options');
+ else raise exception 'Thao tác không hợp lệ.'; end if;
+ q:=run.questions->cardinality(run.answers);
+ return nh_private.summary(run)||jsonb_build_object('question',case when not run.complete then jsonb_build_object('text',q->>'text','options',q->'options') end,'feedback',fb);
+end $$;
+
+revoke all on all functions in schema nh_private from public, anon, authenticated;
+revoke all on function public.nh_owner(text,text,jsonb),public.nh_login(text,text,text),public.nh_portal(text,text,jsonb) from public, authenticated, anon;
+grant execute on function public.nh_owner(text,text,jsonb),public.nh_login(text,text,text),public.nh_portal(text,text,jsonb) to anon;
+notify pgrst, 'reload schema';
+commit;
