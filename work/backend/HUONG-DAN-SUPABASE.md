@@ -2,12 +2,12 @@
 
 ## Cài đặt một lần
 
-1. Trong SQL Editor của dự án Supabase, chạy toàn bộ `supabase.sql`. Cần quyền chủ dự án. Script dùng phần mở rộng pgcrypto trong schema extensions, giữ dữ liệu lớp trong schema nh_private và chỉ mở ba hàm RPC cho Data API. Giữ nh_private ngoài danh sách Exposed schemas. Có thể chạy lại script để cập nhật hàm.
-2. Chạy `select nh_private.rotate_owner_key();` và giữ khóa trả về cho riêng bạn. Chạy lại lệnh sẽ vô hiệu hóa khóa quản lý cũ.
-3. Mở ứng dụng chủ lớp. Trong **Dữ liệu cá nhân → Quản lý kết nối**, mở khóa bằng PIN rồi nhập Project URL, publishable key (hoặc legacy anon key) và khóa ghép nối. Khóa ghép nối chỉ tồn tại trong bộ nhớ của thẻ. Mỗi lần tải lại trang, nhập lại khóa để quản lý.
-4. Tạo hồ sơ học sinh trong **Hồ sơ học**, chọn chuyên đề được giao rồi bấm **Đồng bộ danh mục** trong cửa sổ quản lý kết nối. Mỗi lần xuất bản sẽ thay danh sách hồ sơ và bài đang giao. Các lượt làm trực tuyến giữ bản riêng của đề. Hồ sơ Cá nhân, PIN, bài nháp và lịch sử làm ngoại tuyến ở lại trên thiết bị.
-5. Trong **Cấp tài khoản**, nhập username, mật khẩu và chọn hồ sơ. Học sinh gắn một hồ sơ. Phụ huynh có thể gắn nhiều hồ sơ. Phát riêng thông tin đăng nhập cho từng người.
-6. Khi sẵn sàng cho gia đình dùng, đặt `index.html` lên một địa chỉ HTTPS mà gia đình có thể truy cập. Mở bản đó và sao chép liên kết lớp trong cửa sổ quản lý. Phần sau `#lop` chỉ mang thông tin kết nối công khai. Nếu đổi địa chỉ của bản gia sư, hãy xuất và khôi phục bản sao cục bộ trước khi đồng bộ danh mục. Bản preview cá nhân của Codex dành cho chủ môi trường.
+1. Trong SQL Editor của dự án Supabase, chạy toàn bộ `supabase.sql`. Cần quyền chủ dự án. Script dùng phần mở rộng pgcrypto trong schema extensions, giữ dữ liệu lớp trong schema nh_private và chỉ mở các hàm RPC cho Data API. Giữ nh_private ngoài danh sách Exposed schemas. Có thể chạy lại script để cập nhật hàm.
+2. Với lớp mới, chạy `select nh_private.rotate_owner_key();` và lưu khóa riêng. Khi nâng cấp lớp đã ghép nối, tiếp tục dùng khóa hiện tại. Script ở bước 1 cập nhật các hàm trên dự án hiện hữu trong một giao dịch.
+3. Mở **Database** trên máy gia sư, mở khóa PIN rồi nhập khóa ghép nối. Địa chỉ dự án và publishable key của lớp đã có trong cấu hình triển khai.
+4. Tạo hồ sơ trong **Hồ sơ học**, chọn các chuyên đề được giao, mở **Database → Đồng bộ danh mục**.
+5. Gia đình mở [cổng lớp](https://hapstri.github.io/mastery/#lop), chọn **Tạo tài khoản**, chọn vai trò, tên đăng nhập và mật khẩu. Tài khoản mới chờ gia sư liên kết.
+6. Trong **Database → Làm mới**, chọn **Liên kết** cạnh tên đăng nhập. Chọn một hồ sơ cho học sinh hoặc các hồ sơ con cho phụ huynh. Để thu hồi liên kết, chọn **Chưa liên kết** hoặc bỏ chọn các hồ sơ con. Việc lưu liên kết thu hồi phiên cũ của tài khoản. Gia đình đăng nhập lại để sử dụng quyền mới.
 
 ## Cách dữ liệu di chuyển
 

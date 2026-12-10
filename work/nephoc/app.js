@@ -4,8 +4,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'
 const masteryMark='<span class="mastery-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 const $=s=>document.querySelector(s);
 const dia=$('#dialog'),uid=()=>crypto.randomUUID();
-const labels={home:'Tổng quan',topics:'Chuyên đề của tôi',errors:'Sổ lỗi sai',bank:'Kho chuyên đề',profiles:'Hồ sơ học',stats:'Theo dõi tiến độ',settings:'Dữ liệu cá nhân',quiz:'Làm bài'};
-const tutorPages=['bank','profiles','stats'];
+const labels={database:'Database',home:'Tổng quan',topics:'Chuyên đề của tôi',errors:'Sổ lỗi sai',bank:'Kho chuyên đề',profiles:'Hồ sơ học',stats:'Theo dõi tiến độ',settings:'Dữ liệu cá nhân',quiz:'Làm bài'};
+const tutorPages=['database','bank','profiles','stats'];
 let pid='self',unlocked=false,filter='Tất cả',selected=null,feedback=null,quizStep='',toastTimer=null;
 try{pid=sessionStorage.getItem('nephoc-profile')||'self'}catch{}
 function toast(s){$('#notice').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#notice').textContent='',4500)}
@@ -86,9 +86,9 @@ function render(){
  if(!state.profiles.some(p=>p.id===pid))pid='self';
  const r=route(),locked=tutorPages.includes(r.name)&&!unlocked;
  const nav=(id,icon)=>'<button class="nav '+(r.name===id?'active':'')+'" data-a="nav" data-id="'+id+'" '+(r.name===id?'aria-current="page"':'')+'>'+ic(icon)+labels[id]+'</button>';
- const pages={home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
+ const pages={database:databasePage,home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
  const body=locked?head(labels[r.name])+gatePanel():pages[r.name]();
- $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside><button class="brand" data-a="nav" data-id="home">'+masteryMark+'Mastery</button><div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<a class="nav" href="#lop" style="text-decoration:none">'+ic('users')+'Lớp trực tuyến</a><div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
+ $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside><button class="brand" data-a="nav" data-id="home">'+masteryMark+'Mastery</button><div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<a class="nav" href="#lop" style="text-decoration:none">'+ic('users')+'Lớp trực tuyến</a><div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('database','layers')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
  document.title=labels[r.name]+' · Mastery';paint()
 }
 function gatePanel(){return '<div class="panel empty">'+ic('lock')+'<h3>Khu vực gia sư</h3><p>'+(!state.pin?'Đặt mã PIN để quản lý chuyên đề, giao bài và theo dõi tiến độ.':'Nhập mã PIN để vào khu vực quản lý.')+'</p><div style="margin-top:15px">'+button(state.pin?'Mở khóa':'Tạo mã PIN','unlock','lock','primary')+'</div></div>'}
@@ -169,7 +169,7 @@ document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
  const action=el.dataset.a,id=el.dataset.id,topic=available().find(t=>t.id===id),a=currentAttempt(route().id);
  try{
- if(action.startsWith('cloud-')){await cloudAction(action);return}
+ if(action.startsWith('cloud-')){await cloudAction(action,id);return}
  switch(action){
  case 'menu':document.body.classList.toggle('menuopen');break;
  case 'close':close();break;

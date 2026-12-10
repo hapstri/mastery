@@ -18,6 +18,10 @@ create table if not exists nh_private.accounts (
  profiles text[] not null check(cardinality(profiles)>0 and (role='parent' or cardinality(profiles)=1)),
  failures integer not null default 0, last_failure timestamptz
 );
+-- Existing installations required a profile at signup. Empty assignments now mean pending.
+alter table nh_private.accounts drop constraint if exists accounts_check;
+alter table nh_private.accounts add constraint accounts_check check(role='parent' or cardinality(profiles)<=1);
+
 create table if not exists nh_private.sessions (
  token_hash bytea primary key, account_id uuid not null references nh_private.accounts on delete cascade,
  expires_at timestamptz not null
@@ -79,6 +83,18 @@ begin
   end loop;
   update classroom set catalog=catalog_in,revision=revision+1 where singleton and revision=(p_data->>'revision')::bigint;
   if not found then raise exception 'Danh mục đã đổi. Kết nối lại trước khi xuất bản.'; end if;
+ elsif p_op='link' then
+  perform pg_advisory_xact_lock(4432001);
+  select role into strict role_in from accounts where id=(p_data->>'id')::uuid for update;
+  if jsonb_typeof(p_data->'profiles') is distinct from 'array' then raise exception 'Thiếu danh sách hồ sơ.'; end if;
+  select array(select distinct jsonb_array_elements_text(p_data->'profiles')) into linked;
+  if (role_in='student' and cardinality(linked)>1) or exists(
+   select 1 from unnest(linked) l where not exists(select 1 from jsonb_array_elements(c.catalog->'profiles') p where p->>'id'=l)
+  ) then raise exception 'Hồ sơ liên kết không hợp lệ.'; end if;
+  if role_in='student' and exists(select 1 from accounts where role='student' and id<>(p_data->>'id')::uuid and profiles && linked)
+   then raise exception 'Hồ sơ đã liên kết với một tài khoản học sinh khác.'; end if;
+  update accounts set profiles=linked where id=(p_data->>'id')::uuid;
+  delete from sessions where account_id=(p_data->>'id')::uuid;
  elsif p_op='create' then
   username_in:=lower(btrim(p_data->>'username')); role_in:=p_data->>'role'; password_in:=p_data->>'password';
   select array(select distinct jsonb_array_elements_text(p_data->'profiles')) into linked;
@@ -90,10 +106,26 @@ begin
   insert into accounts(username,passhash,role,profiles) values(username_in,extensions.crypt(password_in,extensions.gen_salt('bf',10)),role_in,linked);
  elsif p_op is distinct from 'status' then raise exception 'Thao tác không hợp lệ.'; end if;
  select * into c from classroom where singleton;
- return jsonb_build_object('revision',c.revision,'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
+ return jsonb_build_object('revision',c.revision,'accounts',(select coalesce(jsonb_agg(jsonb_build_object(
+  'id',a.id,'username',a.username,'role',a.role,'profiles',a.profiles) order by a.username),'[]') from accounts a),'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
  'progress',(select coalesce(jsonb_agg(nh_private.summary(a) order by a.updated_at desc),'[]') from (select * from attempts order by updated_at desc limit 100) a));
 exception when unique_violation then raise exception 'Tên đăng nhập đã được sử dụng.';
 end $$;
+
+create or replace function public.nh_register(p_username text,p_password text,p_role text) returns jsonb
+language plpgsql security definer set search_path=pg_catalog,nh_private as $$
+declare u text:=lower(btrim(p_username));
+begin
+ if coalesce(u,'') !~ '^[a-z0-9_.-]{3,48}$' or p_role is null or p_role not in ('student','parent')
+    or p_password is null or length(p_password)<8 or octet_length(p_password)>72
+ then raise exception 'Dùng tên đăng nhập 3–48 ký tự và mật khẩu ít nhất 8 ký tự, tối đa 72 byte.'; end if;
+ insert into accounts(username,passhash,role,profiles)
+ values(u,extensions.crypt(p_password,extensions.gen_salt('bf',10)),p_role,'{}');
+ return jsonb_build_object('created',true);
+exception when unique_violation then raise exception 'Tên đăng nhập đã được sử dụng.';
+end $$;
+revoke all on function public.nh_register(text,text,text) from public,authenticated,anon;
+grant execute on function public.nh_register(text,text,text) to anon;
 
 create or replace function public.nh_login(p_username text,p_password text,p_role text) returns jsonb
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
