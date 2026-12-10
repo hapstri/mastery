@@ -47,7 +47,7 @@ function home(){
    <div class="featureline"><span><i class="signal" aria-hidden="true"></i>${ongoing?'Tiếp tục ôn tập':'Chuyên đề gợi ý'}</span><span>${esc([feature.subject,feature.level].filter(Boolean).join(' / '))}</span></div>
    <div class="featurebody"><div class="featuretext"><h2>${esc(feature.title)}</h2><p>${esc(feature.description||'Luyện tập bộ câu hỏi của chuyên đề này.')}</p>
    <button class="btn ink" data-a="start" data-id="${esc(feature.id)}">${ongoing?'Tiếp tục làm bài':attempt?'Luyện lại':'Bắt đầu ôn tập'} ${ic('arrow')}</button></div>
-   <div class="art"><canvas aria-hidden="true" data-art="torus"></canvas></div></div></section>`;
+   <div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>`;
  }
  return head('Tổng quan ôn tập','<span class="date">'+ic('calendar')+esc(date)+'</span>')+poster+
  '<div class="statgrid">'+stat('layers',topics.length,'Chuyên đề')+stat('clock',topics.filter(t=>latest(t.id)&&!latest(t.id).done).length,'Đang làm')+stat('award',topics.filter(t=>latest(t.id)?.done).length,'Đã hoàn thành')+'</div>'+
@@ -98,7 +98,39 @@ function modeHeader(online, brandAction=''){
   const selected=online===(i===0);
   return '<button type="button" data-mode="'+label.toLowerCase()+'" aria-pressed="'+selected+'">'+label+'</button>'
  }).join('');
- return '<div class="mode-brand">'+brand+'<button class="guide-info" data-a="guide" aria-label="Hướng dẫn sử dụng Mastery" title="Hướng dẫn sử dụng"><span aria-hidden="true">i</span></button></div><div class="mode-picker" role="group" aria-label="Chế độ học">'+choices+'</div>'
+ return '<div class="mode-brand">'+brand+'<button class="guide-info" data-a="guide" aria-label="Hướng dẫn sử dụng Mastery" title="Hướng dẫn sử dụng"><span aria-hidden="true">i</span></button></div><div class="mode-picker" role="group" aria-label="Chế độ học">'+choices+'</div><button class="appearance-link" data-a="appearance"><i aria-hidden="true"></i>Giao diện</button>'
+}
+const appearanceKey='mastery-appearance';
+let appearance={theme:'light',accent:'#ff681f'};
+try{
+ const saved=JSON.parse(localStorage.getItem(appearanceKey)||'{}');
+ if(saved.theme==='dark')appearance.theme='dark';
+ if(/^#[0-9a-f]{6}$/i.test(saved.accent))appearance.accent=saved.accent
+}catch{}
+function applyAppearance(){
+ const root=document.documentElement;
+ root.dataset.theme=appearance.theme;
+ root.style.setProperty('--accent',appearance.accent);
+ const linear=appearance.accent.slice(1).match(/../g).map(hex=>{
+  const n=parseInt(hex,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4
+ });
+ const luminance=.2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+ root.style.setProperty('--on-accent',luminance>.179?'#000':'#fff');
+ document.querySelector('meta[name="theme-color"]').content=getComputedStyle(root).getPropertyValue('--paper').trim()
+}
+applyAppearance();
+function appearanceDialog(){
+ dialog('Giao diện',`<label class="field">Chế độ hiển thị<select id="themeChoice"><option value="light">Sáng</option><option value="dark">Tối</option></select></label>
+  <label class="field">Màu nhấn<input id="accentChoice" type="color" value="${appearance.accent}"></label>
+  <div class="actions"><button class="btn" id="defaultAccent">Dùng màu cam Mastery</button></div>`);
+ const theme=$('#themeChoice'),accent=$('#accentChoice');
+ theme.value=appearance.theme;
+ function save(){
+  appearance={theme:theme.value,accent:accent.value};applyAppearance();
+  try{localStorage.setItem(appearanceKey,JSON.stringify(appearance))}catch{}
+ }
+ theme.onchange=save;accent.oninput=save;
+ $('#defaultAccent').onclick=()=>{accent.value='#ff681f';save()}
 }
 function showGuide(){
  dialog('Hướng dẫn sử dụng Mastery',`
@@ -187,6 +219,7 @@ function restore(){
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
  const action=el.dataset.a;
+ if(action==='appearance'){appearanceDialog();return}
  if(action==='guide'){showGuide();return}
  if(action==='close'){close();return}
  const id=el.dataset.id,topic=available().find(t=>t.id===id),a=currentAttempt(route().id);

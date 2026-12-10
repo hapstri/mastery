@@ -184,7 +184,7 @@ const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',rost
 function tutorOverview(classes){
  const students=new Set(classes.flatMap(c=>(c.students||[]).map(s=>s.id)));
  const counts=[['Lớp đang dạy',classes.length],['Học sinh',students.size],['Đề trong các lớp',classes.reduce((n,c)=>n+(c.exams||[]).length,0)]];
- return `<section class="feature"><div class="featurebody"><div class="featuretext"><h1>Không gian gia sư</h1></div><div class="art"><canvas aria-hidden="true" data-art="torus"></canvas></div></div></section>
+ return `<section class="feature"><div class="featurebody"><div class="featuretext"><h1>Không gian gia sư</h1></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>
   <div class="statgrid">${counts.map(([label,n])=>`<div class="stat"><span class="statname">${label}</span><strong>${n}</strong></div>`).join('')}</div>`
 }
 function classExams(v,c){
@@ -220,7 +220,7 @@ function studentPage(v){
   const counts=[['Được giao',topics.length],['Đang làm',topics.filter(t=>t.progress&&!t.progress.done).length],['Hoàn thành',topics.filter(t=>t.progress?.done).length]];
   body='<div class="statgrid">'+counts.map(([name,n])=>`<div class="stat"><span class="statname">${name}</span><strong>${n}</strong></div>`).join('')+'</div>';
   const next=topics.find(t=>t.progress&&!t.progress.done)||topics.find(t=>!t.progress);
-  if(next)body=`<section class="feature"><div class="featureline"><span>${next.progress?'Đang làm':'Bài được giao'}</span><span>${esc(next.subject)}</span></div><div class="featurebody"><div class="featuretext"><h2>${esc(next.title)}</h2><p>${esc(progressText(next.progress))} · ${next.total} câu hỏi</p><button class="btn ink" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div><div class="art"><canvas aria-hidden="true" data-art="torus"></canvas></div></div></section>`+body;
+  if(next)body=`<section class="feature"><div class="featureline"><span>${next.progress?'Đang làm':'Bài được giao'}</span><span>${esc(next.subject)}</span></div><div class="featurebody"><div class="featuretext"><h2>${esc(next.title)}</h2><p>${esc(progressText(next.progress))} · ${next.total} câu hỏi</p><button class="btn ink" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>`+body;
   else body+=topics.length?'Bạn đã hoàn thành các bài được giao.':'Chưa có bài được giao.'
  }else if(page==='tasks'){
   body=topics.length?topics.map(studentTask).join(''):'Chưa có bài được giao.'
