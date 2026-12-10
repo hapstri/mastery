@@ -128,6 +128,16 @@ function initPortal(){
  catch{v.message='Liên kết lớp chưa hợp lệ. Hãy mở liên kết do gia sư gửi.'}
  if(v.session)queueMicrotask(()=>loadDashboard(v))
 }
+document.addEventListener('click',e=>{
+ const choice=e.target.closest('[data-mode]');
+ if(!choice||choice.getAttribute('aria-pressed')==='true')return;
+ const online=choice.dataset.mode==='online';
+ if(online){
+  const config=savedConfig();
+  if(config)sessionStorage.removeItem(sessionSlot(config))
+ }else if(portal){endSession(portal)}
+ go(online?'lop':'home')
+});
 function active(v){return portal===v&&classRoute()&&v.hash===location.hash}
 const studentSections={overview:'Tổng quan',tasks:'Bài được giao',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
 
@@ -180,7 +190,7 @@ function studentTask(t){
 
 function portalPage(){
  initPortal();const v=portal;
- const welcome='<div class="class-intro"><div class="brand">'+masteryMark+'Mastery</div><h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
+ const welcome='<div class="class-intro">'+modeHeader(true)+'<h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
  let inner='';
  if(!v.session){
  inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
@@ -202,11 +212,11 @@ function portalPage(){
  }
  inner+='<p class="hint" style="margin-top:12px">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
  }else inner='<p>Đang tải lớp học…</p><button class="btn" data-online="dash">Tải lại</button>';
- $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'<a href="#home">Về không gian cá nhân</a>')+'</div></main>';
+ $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'')+'</div></main>';
  if(v.dashboard?.role==='student'){
   const section=v.section||'overview',icons={overview:'home',tasks:'book',progress:'chart',mistakes:'errors'};
   const nav=Object.entries(studentSections).map(([id,label])=>`<button class="nav ${id===section?'active':''}" data-online="section" data-id="${id}">${ic(icons[id])}${label}</button>`).join('');
-  $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside><button class="brand" data-online="section" data-id="overview">${masteryMark}Mastery</button><div class="navgroup">KHÔNG GIAN HỌC</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>Học sinh</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>Không gian học / ${esc(studentSections[section])}</div></header><main id="main">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
+  $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${modeHeader(true,'data-online="section" data-id="overview"')}<div class="navgroup">KHÔNG GIAN HỌC</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>Học sinh</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>Không gian học / ${esc(studentSections[section])}</div></header><main id="main">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
  }
  if(v.dashboard?.role==='student')paint();
  if(v.busy)document.querySelectorAll('[data-online]').forEach(b=>b.disabled=true);

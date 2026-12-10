@@ -88,8 +88,26 @@ function render(){
  const nav=(id,icon)=>'<button class="nav '+(r.name===id?'active':'')+'" data-a="nav" data-id="'+id+'" '+(r.name===id?'aria-current="page"':'')+'>'+ic(icon)+labels[id]+'</button>';
  const pages={database:databasePage,home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
  const body=locked?head(labels[r.name])+gatePanel():pages[r.name]();
- $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside><button class="brand" data-a="nav" data-id="home">'+masteryMark+'Mastery</button><div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<a class="nav" href="#lop" style="text-decoration:none">'+ic('users')+'Lớp trực tuyến</a><div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('database','layers')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
+ $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside>'+modeHeader(false,'data-a="nav" data-id="home"')+'<div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('database','layers')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
  document.title=labels[r.name]+' · Mastery';paint()
+}
+function modeHeader(online, brandAction=''){
+ const logo=masteryMark+'Mastery';
+ const brand=brandAction?'<button class="brand" '+brandAction+'>'+logo+'</button>':'<div class="brand">'+logo+'</div>';
+ const choices=['Online','Offline'].map((label,i)=>{
+  const selected=online===(i===0);
+  return '<button type="button" data-mode="'+label.toLowerCase()+'" aria-pressed="'+selected+'">'+label+'</button>'
+ }).join('');
+ return '<div class="mode-brand">'+brand+'<button class="guide-info" data-a="guide" aria-label="Hướng dẫn sử dụng Mastery" title="Hướng dẫn sử dụng"><span aria-hidden="true">i</span></button></div><div class="mode-picker" role="group" aria-label="Chế độ học">'+choices+'</div>'
+}
+function showGuide(){
+ dialog('Hướng dẫn sử dụng Mastery',`
+  <div class="mode-guide">
+   <section><h3>Học theo lớp</h3><p>Chọn <b>Online</b>. Nếu đây là lần đầu, chọn <b>Tạo tài khoản</b>, chọn vai trò Học sinh hoặc Phụ huynh rồi đặt tên đăng nhập và mật khẩu. Nếu đã có tài khoản, chọn đúng vai trò và đăng nhập.</p></section>
+   <section><h3>Kết nối với gia sư</h3><p>Gửi tên đăng nhập cho gia sư để được liên kết với hồ sơ học tập. Bạn chỉ cần gửi tên đăng nhập. Hãy giữ mật khẩu cho riêng mình.</p></section>
+   <section><h3>Sau khi được liên kết</h3><p><b>Học sinh</b> mở mục <b>Bài được giao</b>, chọn bài rồi bấm <b>Làm bài</b> hoặc <b>Tiếp tục</b>.</p><p><b>Phụ huynh</b> mở <b>Tiến độ của con</b> sau khi đăng nhập để xem bài đã làm và kết quả của từng con.</p></section>
+   <section><h3>Tự ôn trên thiết bị</h3><p>Chọn <b>Offline</b> để mở không gian cá nhân. Bài làm ở đây được lưu riêng trên trình duyệt này. Để gia sư và phụ huynh xem được kết quả bài được giao, hãy làm bài trong chế độ Online.</p></section>
+  </div>`)
 }
 function gatePanel(){return '<div class="panel empty">'+ic('lock')+'<h3>Khu vực gia sư</h3><p>'+(!state.pin?'Đặt mã PIN để quản lý chuyên đề, giao bài và theo dõi tiến độ.':'Nhập mã PIN để vào khu vực quản lý.')+'</p><div style="margin-top:15px">'+button(state.pin?'Mở khóa':'Tạo mã PIN','unlock','lock','primary')+'</div></div>'}
 function dialog(title,html){$('#dialogBody').innerHTML='<div class="dialoghead"><h2 id="dialogTitle">'+esc(title)+'</h2><button class="iconbtn" data-a="close" aria-label="Đóng">'+ic('close')+'</button></div>'+html;dia.setAttribute('aria-labelledby','dialogTitle');if(!dia.open)dia.showModal()}
@@ -167,12 +185,14 @@ function restore(){
 }
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
- const action=el.dataset.a,id=el.dataset.id,topic=available().find(t=>t.id===id),a=currentAttempt(route().id);
+ const action=el.dataset.a;
+ if(action==='guide'){showGuide();return}
+ if(action==='close'){close();return}
+ const id=el.dataset.id,topic=available().find(t=>t.id===id),a=currentAttempt(route().id);
  try{
  if(action.startsWith('cloud-')){await cloudAction(action,id);return}
  switch(action){
  case 'menu':document.body.classList.toggle('menuopen');break;
- case 'close':close();break;
  case 'nav':close();filter='Tất cả';go(id);break;
  case 'filter':filter=id;render();break;
  case 'topic':if(topic)showTopic(topic);break;
