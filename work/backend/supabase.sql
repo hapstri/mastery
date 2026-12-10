@@ -142,7 +142,7 @@ begin
  update accounts set failures=0,last_failure=null where id=a.id;
  delete from sessions where expires_at<=now();
  k:=encode(extensions.gen_random_bytes(32),'hex');
- insert into sessions values(sha256(convert_to(k,'UTF8')),a.id,now()+interval '12 hours');
+ insert into sessions values(sha256(convert_to(k,'UTF8')),a.id,now()+interval '30 days');
  return jsonb_build_object('token',k,'role',a.role,'username',a.username);
 end $$;
 
@@ -154,6 +154,9 @@ begin
  select u.* into a from sessions s join accounts u on s.account_id=u.id where s.token_hash=digest_key and s.expires_at>now();
  if not found then raise sqlstate 'PT401' using message='Phiên đã hết hạn. Vui lòng đăng nhập lại.'; end if;
  if p_op='logout' then delete from sessions where token_hash=digest_key; return '{}'; end if;
+ -- Renew at most once per day while the family uses the classroom.
+ update sessions set expires_at=now()+interval '30 days'
+ where token_hash=digest_key and expires_at<now()+interval '29 days' and expires_at>now();
  select catalog into c from classroom where singleton;
  if p_op='dashboard' then
   select coalesce(jsonb_agg(jsonb_build_object('name',p->>'name','id',p->>'id','topics',(

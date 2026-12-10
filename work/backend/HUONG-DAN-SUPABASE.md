@@ -12,7 +12,7 @@
 ## Cách dữ liệu di chuyển
 
 - Gia sư chủ động xuất bản đề và giao bài từ một thiết bị. Số phiên bản danh mục ngăn hai thao tác đang chạy đè lên nhau.
-- Học sinh chọn vai trò, nhập username và mật khẩu. Máy chủ đối chiếu vai trò đã cấp, băm mật khẩu bằng bcrypt và cấp phiên ngẫu nhiên có hạn 12 giờ. Cơ sở dữ liệu chỉ giữ giá trị băm của mã phiên. Sau năm lần đăng nhập sai liên tiếp trong khoảng mười phút, tài khoản tạm khóa mười phút.
+- Học sinh chọn vai trò, nhập username và mật khẩu. Máy chủ đối chiếu vai trò đã cấp, băm mật khẩu bằng bcrypt và cấp phiên ngẫu nhiên có hạn 30 ngày, được gia hạn khi sử dụng lớp (tối đa một lần mỗi ngày). Cơ sở dữ liệu chỉ giữ giá trị băm của mã phiên. Sau năm lần đăng nhập sai liên tiếp trong khoảng mười phút, tài khoản tạm khóa mười phút.
 - Máy chủ gửi từng câu, chấm điểm và lưu sau mỗi đáp án. Cùng lượt và vị trí câu chỉ được ghi nhận một lần. Đăng nhập trên thiết bị khác để tiếp tục. Cổng lớp cần mạng để xác nhận đáp án. Có thể thử lại cùng câu khi kết nối trở lại.
 - Phụ huynh xem trạng thái bài đang giao và điểm lượt gần nhất của các con được liên kết. Trang cập nhật 20 giây một lần khi đang mở. Gia sư có nút làm mới 100 lượt làm gần đây. Đăng xuất sẽ thu hồi phiên trên máy chủ.
 - Sổ lỗi sai trong không gian học sinh lưu các câu sai mới trên trình duyệt theo tài khoản, lớp và hồ sơ. Tiến độ của bài được giao lấy từ Supabase. Sao lưu JSON và báo cáo cục bộ tiếp tục áp dụng cho các lượt làm trong không gian cá nhân. Bản này chưa nhập lịch sử làm ngoại tuyến vào hồ sơ trực tuyến.

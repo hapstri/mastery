@@ -119,12 +119,27 @@ function portalConfig(){
 }
 function sessionSlot(c){return 'nephoc-session:'+c.url}
 function endSession(v){
- if(v.c)sessionStorage.removeItem(sessionSlot(v.c));v.session=null;v.dashboard=null;v.run=null;v.feedback=null;v.role='student';v.section='overview';v.practiceNote='';v.reviewIndex=0
+ if(v.c&&v.session){
+  const key=sessionSlot(v.c),store=v.remember?localStorage:sessionStorage;
+  const saved=JSON.parse(store.getItem(key)||'null');
+  if(saved?.token===v.session.token)store.removeItem(key)
+ }
+ v.session=null;v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
 }
 function initPortal(){
  if(portal?.hash===location.hash)return;
  const v={hash:location.hash,role:'student',c:null,session:null,dashboard:null,run:null,feedback:null,busy:false,message:''};portal=v;
- try{v.c=portalConfig();if(v.c)v.session=JSON.parse(sessionStorage.getItem(sessionSlot(v.c))||'null')}
+ try{
+  v.c=portalConfig();v.remember=true;
+  if(v.c){
+   const key=sessionSlot(v.c);
+   const temporary=sessionStorage.getItem(key);
+   v.remember=!temporary;
+   v.session=JSON.parse(temporary||localStorage.getItem(key)||'null');
+   const identity=v.session||JSON.parse(localStorage.getItem(key+':identity')||'null');
+   if(identity){v.username=identity.username;v.role=identity.role}
+  }
+ }
  catch{v.message='Liên kết lớp chưa hợp lệ. Hãy mở liên kết do gia sư gửi.'}
  if(v.session)queueMicrotask(()=>loadDashboard(v))
 }
@@ -132,10 +147,6 @@ document.addEventListener('click',e=>{
  const choice=e.target.closest('[data-mode]');
  if(!choice||choice.getAttribute('aria-pressed')==='true')return;
  const online=choice.dataset.mode==='online';
- if(online){
-  const config=savedConfig();
-  if(config)sessionStorage.removeItem(sessionSlot(config))
- }else if(portal){endSession(portal)}
  go(online?'lop':'home')
 });
 function active(v){return portal===v&&classRoute()&&v.hash===location.hash}
@@ -193,7 +204,7 @@ function portalPage(){
  const welcome='<div class="class-intro">'+modeHeader(true)+'<h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
  let inner='';
  if(!v.session){
- inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
+ inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+(v.signup?'':'<label class="check"><input type="checkbox" name="remember" '+(v.remember?'checked':'')+'>Duy trì đăng nhập trên thiết bị này</label>')+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
  }else if(v.run){
  const a=v.run,fb=v.feedback;
  inner='<div class="sectionhead"><h2>'+esc(a.title)+'</h2><span class="pill">'+a.answered+'/'+a.total+'</span></div>';
@@ -220,14 +231,19 @@ function portalPage(){
  }
  if(v.dashboard?.role==='student')paint();
  if(v.busy)document.querySelectorAll('[data-online]').forEach(b=>b.disabled=true);
- const f=$('#classLogin');if(f)f.onsubmit=async e=>{e.preventDefault();const data=new FormData(f);v.role=data.get('role');v.username=data.get('username');
+ const f=$('#classLogin');if(f)f.onsubmit=async e=>{e.preventDefault();const data=new FormData(f);v.role=data.get('role');v.username=data.get('username');if(!v.signup)v.remember=data.has('remember');
  await portalWork(v,async()=>{
   if(v.signup){
    await rpc(v.c,'register',{p_username:v.username,p_password:data.get('password'),p_role:v.role});
    v.signup=false;v.message='Đã tạo tài khoản. Đăng nhập để xem trạng thái liên kết.';return
   }
   const login=await rpc(v.c,'login',{p_username:v.username,p_password:data.get('password'),p_role:v.role});
-  if(!active(v))return;v.session=login;sessionStorage.setItem(sessionSlot(v.c),JSON.stringify(login));v.dashboard=await portalCall(v,'dashboard')
+  if(!active(v))return;
+  const key=sessionSlot(v.c);
+  sessionStorage.removeItem(key);localStorage.removeItem(key);localStorage.removeItem(key+':identity');
+  (v.remember?localStorage:sessionStorage).setItem(key,JSON.stringify(login));
+  if(v.remember)localStorage.setItem(key+':identity',JSON.stringify({username:login.username,role:login.role}));
+  v.session=login;v.dashboard=await portalCall(v,'dashboard')
  })};
  document.title='Lớp trực tuyến · Mastery'
 }
@@ -261,11 +277,16 @@ document.addEventListener('click',async e=>{
    return
   }
   if(op==='exit'){
-   await portalCall(v,'logout');endSession(v)
+   await portalCall(v,'logout');
+   endSession(v);localStorage.removeItem(sessionSlot(v.c)+':identity');v.username='';v.role='student'
   }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null}
   else if(op==='pick'){const a=v.run;v.run=await portalCall(v,'answer',{id:a.id,index:a.answered,choice:Number(b.dataset.id)});v.feedback=v.run.feedback;try{rememberAnswer(v,a,v.feedback)}catch{v.message='Đã lưu đáp án trên lớp. Trình duyệt không thể lưu Sổ lỗi sai.'}}
   else if(op==='next')v.feedback=null
  })
+});
+window.addEventListener('storage',e=>{
+ if(!classRoute()||!portal?.c||!portal.remember||e.key!==sessionSlot(portal.c))return;
+ portal=null;portalPage()
 });
 setInterval(()=>{if(portal&&active(portal)&&!document.hidden&&portal.dashboard?.role==='parent')loadDashboard(portal)},20000);
 // Direct class links also work on browsers that disable local IndexedDB.
