@@ -206,6 +206,13 @@ begin
     then raise exception 'Nhập tên lớp từ 1 đến 100 ký tự.'; end if;
    insert into tutor_classes(tutor_id,name) values(a.id,btrim(p_data->>'name'))
     on conflict(tutor_id,name) do nothing;
+  elsif p_op='account_choices' then
+   if not exists(select 1 from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id)
+    then raise sqlstate 'PT403' using message='Bạn chỉ có thể quản lý lớp của mình.'; end if;
+   return (select jsonb_build_object(
+    'students',coalesce(jsonb_agg(username order by username) filter(where role='student'),'[]'),
+    'parents',coalesce(jsonb_agg(username order by username) filter(where role='parent'),'[]'))
+    from accounts where role in ('student','parent'));
   elsif p_op in ('add_student','link_parent') then
    select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
    if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể chỉnh sửa lớp của mình.'; end if;

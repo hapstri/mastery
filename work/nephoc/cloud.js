@@ -124,7 +124,7 @@ function endSession(v){
   const saved=JSON.parse(store.getItem(key)||'null');
   if(saved?.token===v.session.token)store.removeItem(key)
  }
- v.session=null;v.classView='overview';v.classId=null;v.examDraft=null;v.className="";v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
+ v.session=null;v.accountChoices=null;v.classView='overview';v.classId=null;v.examDraft=null;v.className="";v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
 }
 function initPortal(){
  if(portal?.hash===location.hash)return;
@@ -201,16 +201,21 @@ function classExams(v,c){
   <label class="field">Giao cho<select name="recipient"><option value="all">Cả lớp (${students.length} học sinh hiện tại)</option>${students.map(st=>`<option value="${esc(st.id)}">${esc(st.username)}</option>`).join('')}</select></label>
   <button class="btn primary">Giao bài</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
 }
-function classRoster(c){
+function rosterOptions(names,prompt){
+ return '<option value="">'+esc(prompt)+'</option>'+names.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')
+}
+function classRoster(c,choices){
  const students=c.students||[];
- const usernameField=role=>`<label class="field">Tên đăng nhập ${role}<input name="username" required maxlength="48" autocapitalize="none" autocomplete="off"></label>`;
+ const enrolled=new Set(students.map(s=>s.username));
+ const available=(choices?.students||[]).filter(name=>!enrolled.has(name));
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
   <details><summary>Cài đặt lớp</summary><form data-roster="rename_class"><label class="field">Tên lớp mới<input name="name" value="${esc(c.name)}" maxlength="100" required></label><button class="btn">Đổi tên lớp</button></form>${!students.length&&!c.exams?.length?manageButton('delete_class','Xóa lớp trống','',`Xóa lớp “${c.name}”?`):''}</details>
-  <form data-roster="add_student">${usernameField('học sinh')}<button class="btn">Thêm học sinh</button></form>
+  <button class="linkbtn" data-online="refresh-choices">Làm mới danh sách tài khoản</button>
+  <form data-roster="add_student"><label class="field">Tài khoản học sinh<select name="username" required>${rosterOptions(available,available.length?'Chọn học sinh':choices?'Chưa có học sinh để thêm':'Danh sách chưa tải')}</select></label><button class="btn" ${available.length?'':'disabled'}>Thêm học sinh</button></form>
   <h3>Danh sách học sinh (${students.length})</h3>
   ${students.length?`<ul class="listbox">${students.map(s=>`<li class="listitem"><div><strong>${esc(s.username)}</strong><p class="hint">${s.parents.length?'Phụ huynh: '+s.parents.map(esc).join(', '):'Chưa liên kết phụ huynh'}</p><details><summary>Quản lý liên kết</summary>${s.parents.map(name=>manageButton('unlink_parent','Gỡ '+name,`data-student="${esc(s.id)}" data-username="${esc(name)}"`,`Gỡ liên kết giữa ${name} và ${s.username} trong lớp này?`)).join('')}${manageButton('remove_student','Gỡ khỏi lớp',`data-student="${esc(s.id)}"`,`Gỡ ${s.username} khỏi lớp, thu hồi bài được giao và liên kết phụ huynh trong lớp này?`)}</details></div></li>`).join('')}</ul>
   <form data-roster="link_parent"><label class="field">Học sinh trong lớp<select name="student_id" required><option value="">Chọn học sinh</option>${students.map(s=>`<option value="${esc(s.id)}">${esc(s.username)}</option>`).join('')}</select></label>
-  ${usernameField('phụ huynh')}<button class="btn">Liên kết phụ huynh</button></form>`:'<p>Thêm học sinh bằng tên đăng nhập các em đã đăng ký trên Mastery.</p>'}`
+  <label class="field">Tài khoản phụ huynh<select name="username" required disabled></select></label><button class="btn" disabled>Liên kết phụ huynh</button></form>`:'<p>Chọn một tài khoản học sinh đã đăng ký để thêm vào lớp.</p>'}`
 }
 function studentPage(v){
  const page=v.section||'overview', topics=v.dashboard.profiles.flatMap(p=>p.topics);
@@ -265,7 +270,7 @@ function portalPage(){
    <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
    ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Đề và bài giao</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
   const selected=classes.find(c=>c.id===v.classId);
-  if(selected)inner=v.classView==='results'?classResults(selected):v.classView==='exams'?classExams(v,selected):classRoster(selected);
+  if(selected)inner=v.classView==='results'?classResults(selected):v.classView==='exams'?classExams(v,selected):classRoster(selected,v.accountChoices);
   else if(['roster','exams','results'].includes(v.classView)){
    inner=`<h1>${tutorSections[v.classView]}</h1><section class="panel"><h2>Chọn lớp</h2>${classes.length?classes.map(c=>`<button class="nav" data-online="${v.classView}" data-id="${esc(c.id)}">${ic('book')}${esc(c.name)}</button>`).join(''):'<p>Bạn chưa có lớp nào.</p><button class="btn primary" data-online="class-list">Tạo lớp đầu tiên</button>'}</section>`
   }else if(!v.classView||v.classView==='overview')inner=tutorOverview(classes)+inner;
@@ -299,6 +304,18 @@ function portalPage(){
     v.dashboard=await portalCall(v,form.dataset.roster,{...data,class_id:v.classId});if(form.dataset.roster==='assign_exam')toast('Đã giao bài.')
    })
   }
+ }
+ const parentForm=document.querySelector('[data-roster="link_parent"]');
+ if(parentForm){
+  const {student_id,username}=parentForm.elements;
+  const students=v.dashboard.classes.find(c=>c.id===v.classId).students;
+  student_id.onchange=()=>{
+   const student=students.find(s=>s.id===student_id.value);
+   const names=student?(v.accountChoices?.parents||[]).filter(n=>!student.parents.includes(n)):[];
+   username.innerHTML=rosterOptions(names,!student?'Chọn học sinh trước':names.length?'Chọn phụ huynh':'Chưa có phụ huynh để liên kết');
+   username.disabled=v.busy||!names.length;parentForm.querySelector('button').disabled=username.disabled
+  };
+  student_id.onchange()
  }
  const upload=$('#uploadExam');
  if(upload){
@@ -363,14 +380,19 @@ document.addEventListener('click',async e=>{
  const v=portal,op=b.dataset.online;
  if(op==='menu'){document.body.classList.toggle('menuopen');return}
  document.body.classList.remove('menuopen');
+ async function loadChoices(){
+  v.accountChoices=null;
+  return portalWork(v,async()=>{v.accountChoices=await portalCall(v,'account_choices',{class_id:v.classId})})
+ }
+ if(op==='refresh-choices')return loadChoices();
  if(op==='tutor-nav'&&v.dashboard?.role==='tutor'&&Object.hasOwn(tutorSections,b.dataset.id)){
   const view=b.dataset.id;
   const selected=v.dashboard.classes.find(c=>c.id===v.classId)||(v.dashboard.classes.length===1?v.dashboard.classes[0]:null);
   v.classId=['overview','class-list'].includes(view)?null:selected?.id;
-  v.classView=view;v.examDraft=null;v.message='';portalPage();window.scrollTo(0,0);return
+  v.classView=view;if(view==='roster'&&v.classId)return loadChoices();v.examDraft=null;v.message='';portalPage();window.scrollTo(0,0);return
  }
  if(['roster','exams','results','class-list'].includes(op)){
-  v.classView=op;v.examDraft=null;v.classId=b.dataset.id||null;v.message='';portalPage();return
+  v.classView=op;v.examDraft=null;v.classId=b.dataset.id||null;if(op==='roster'&&v.classId)return loadChoices();v.message='';portalPage();return
  }
  if(['read_exam','delete_class','delete_exam','withdraw','unlink_parent','remove_student'].includes(op)){
   if(b.dataset.confirm&&!window.confirm(b.dataset.confirm))return;
