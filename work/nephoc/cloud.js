@@ -173,6 +173,20 @@ function familyClasses(d){
  if(!rows.length)return '';
  return '<h3>Lớp đang học</h3><ul class="listbox">'+rows.map(m=>`<li class="listitem"><div><strong>${esc(m.class)}</strong><p class="hint">${d.role==='parent'?esc(m.student)+' · ':''}Gia sư: ${esc(m.tutor)}</p></div></li>`).join('')+'</ul>'
 }
+function classExams(v,c){
+ const draft=v.examDraft||{},exams=c.exams||[],students=c.students||[];
+ return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
+  <h3>Thêm đề</h3><form id="uploadExam">
+  <label class="field">Nhập đề từ tệp (.txt, .md, .json)<input name="file" type="file" accept=".txt,.md,.json"></label>
+  ${field('Tên đề','title',draft.title)}${field('Môn học','subject',draft.subject)}
+  <label class="field">Câu hỏi<textarea name="questions" rows="6" required placeholder="${esc(example)}">${esc(draft.questions||'')}</textarea></label>
+  <details><summary>Xem mẫu đề</summary><pre class="mono">${esc(example)}</pre><p>Tách các câu bằng một dòng trống.</p></details>
+  <button class="btn primary">Lưu đề</button></form>
+  <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span></li>`).join('')}</ul>
+  ${students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select></label>
+  <label class="field">Giao cho<select name="recipient"><option value="all">Cả lớp (${students.length} học sinh hiện tại)</option>${students.map(st=>`<option value="${esc(st.id)}">${esc(st.username)}</option>`).join('')}</select></label>
+  <button class="btn primary">Giao bài</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
+}
 function classRoster(c){
  const students=c.students||[];
  const usernameField=role=>`<label class="field">Tên đăng nhập ${role}<input name="username" required maxlength="48" autocapitalize="none" autocomplete="off"></label>`;
@@ -234,9 +248,9 @@ function portalPage(){
   inner=`<div class="sectionhead"><div><span class="subject">Gia sư · ${esc(v.dashboard.username)}</span><h2>Lớp của tôi</h2></div></div>
    <form id="createClass"><label class="field">Tên lớp<input name="name" maxlength="100" required placeholder="Ví dụ: Toán lớp 8" value="${esc(v.className||'')}"></label>
    <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
-   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
+   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Đề và bài giao</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
   const selected=classes.find(c=>c.id===v.classId);
-  if(selected)inner=classRoster(selected);
+  if(selected)inner=v.classView==='exams'?classExams(v,selected):classRoster(selected);
  }else if(v.dashboard){
  const d=v.dashboard;
  inner='<div class="sectionhead"><div><span class="subject">Phụ huynh · '+esc(d.username)+'</span><h2>Tiến độ của con</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
@@ -260,7 +274,34 @@ function portalPage(){
    e.preventDefault();
    const data=Object.fromEntries(new FormData(form));
    return portalWork(v,async()=>{
-    v.dashboard=await portalCall(v,form.dataset.roster,{...data,class_id:v.classId})
+    v.dashboard=await portalCall(v,form.dataset.roster,{...data,class_id:v.classId});if(form.dataset.roster==='assign_exam')toast('Đã giao bài.')
+   })
+  }
+ }
+ const upload=$('#uploadExam');
+ if(upload){
+  const f=upload.elements;
+  if(v.busy)for(const el of f)el.disabled=true;
+  f.file.onchange=async()=>{
+   const file=f.file.files[0];if(!file)return;
+   try{
+    const raw=await file.text();parseImport(raw);
+    f.questions.value=raw;
+    const meta=raw.trimStart().startsWith('{')?JSON.parse(raw):{};
+    f.title.value=meta.title||f.title.value||file.name.replace(/\.[^.]+$/,'');
+    if(meta.subject)f.subject.value=meta.subject;
+    $('#classMessage').textContent=''
+   }catch(e){$('#classMessage').textContent=e.message}
+  };
+  upload.onsubmit=e=>{
+   e.preventDefault();
+   const draft={title:f.title.value.trim(),subject:f.subject.value.trim(),questions:f.questions.value};
+   const old=v.examDraft;
+   draft.id=old&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions?old.id:uid();
+   v.examDraft=draft;
+   return portalWork(v,async()=>{
+    v.dashboard=await portalCall(v,'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,questions:parseImport(draft.questions)});
+    v.examDraft=null;toast('Đã lưu đề.')
    })
   }
  }
@@ -300,8 +341,8 @@ document.addEventListener('click',async e=>{
  const v=portal,op=b.dataset.online;
  if(op==='menu'){document.body.classList.toggle('menuopen');return}
  document.body.classList.remove('menuopen');
- if(op==='roster'||op==='class-list'){
-  v.classId=op==='roster'?b.dataset.id:null;v.message='';portalPage();return
+ if(['roster','exams','class-list'].includes(op)){
+  v.classView=op;v.examDraft=null;v.classId=b.dataset.id||null;v.message='';portalPage();return
  }
  if(op==='mode'){v.signup=!v.signup;v.role=$('#classLogin input:checked').value;v.username=$('#classLogin [name=username]').value;v.message='';portalPage();return}
  if(op==='dash'){if(v.run)v.section='tasks';return loadDashboard(v)}

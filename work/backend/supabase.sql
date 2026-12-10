@@ -49,6 +49,20 @@ alter table nh_private.class_parents enable row level security;
 create index if not exists nh_members_by_student on nh_private.class_students(student_id);
 create index if not exists nh_links_by_parent on nh_private.class_parents(parent_id);
 
+create table if not exists nh_private.class_exams (
+ id uuid primary key, class_id uuid not null references nh_private.tutor_classes on delete cascade,
+ title text not null, subject text not null, questions jsonb not null,
+ created_at timestamptz not null default now(), unique(class_id,id)
+);
+create table if not exists nh_private.exam_recipients (
+ class_id uuid not null, exam_id uuid not null, student_id uuid not null,
+ primary key(exam_id,student_id),
+ foreign key(class_id,exam_id) references nh_private.class_exams(class_id,id) on delete cascade,
+ foreign key(class_id,student_id) references nh_private.class_students on delete cascade
+);
+alter table nh_private.class_exams enable row level security;
+alter table nh_private.exam_recipients enable row level security;
+
 create table if not exists nh_private.sessions (
  token_hash bytea primary key, account_id uuid not null references nh_private.accounts on delete cascade,
  expires_at timestamptz not null
@@ -135,7 +149,7 @@ begin
  select * into c from classroom where singleton;
  return jsonb_build_object('revision',c.revision,'accounts',(select coalesce(jsonb_agg(jsonb_build_object(
   'id',a.id,'username',a.username,'role',a.role,'profiles',a.profiles) order by a.username),'[]') from accounts a where a.role<>'tutor'),'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
- 'progress',(select coalesce(jsonb_agg(nh_private.summary(a) order by a.updated_at desc),'[]') from (select * from attempts order by updated_at desc limit 100) a));
+ 'progress',(select coalesce(jsonb_agg(nh_private.summary(a) order by a.updated_at desc),'[]') from (select * from attempts where profile_id not like 'account:%' order by updated_at desc limit 100) a));
 exception when unique_violation then raise exception 'Tên đăng nhập đã được sử dụng.';
 end $$;
 
@@ -176,6 +190,7 @@ end $$;
 create or replace function public.nh_portal(p_token text,p_op text,p_data jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
 declare a accounts; c jsonb; prof jsonb; t jsonb; run attempts; idx integer; choice integer;
+ learner text; exam_key uuid;
  target_class uuid; target_account uuid; target_student uuid;
  q jsonb; fb jsonb; result jsonb; digest_key bytea:=sha256(convert_to(p_token,'UTF8'));
 begin
@@ -205,11 +220,43 @@ begin
     if not found then raise exception 'Hãy chọn một học sinh trong lớp này.'; end if;
     insert into class_parents values(target_class,target_student,target_account) on conflict do nothing;
    end if;
+  elsif p_op in ('upload_exam','assign_exam') then
+   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id;
+   if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể giao bài trong lớp của mình.'; end if;
+   exam_key:=(p_data->>'exam_id')::uuid;
+   if p_op='upload_exam' then
+    if coalesce(length(btrim(p_data->>'title')),0)=0 or coalesce(length(btrim(p_data->>'subject')),0)=0
+     or jsonb_typeof(p_data->'questions') is distinct from 'array' or jsonb_array_length(p_data->'questions')=0
+     then raise exception 'Nhập tên đề, môn học và nội dung câu hỏi.'; end if;
+    for q in select value from jsonb_array_elements(p_data->'questions') loop
+     if jsonb_typeof(q->'text') is distinct from 'string' or btrim(q->>'text')=''
+      or jsonb_typeof(q->'options') is distinct from 'array' or jsonb_array_length(q->'options')<>4
+      or exists(select 1 from jsonb_array_elements(q->'options') opt where jsonb_typeof(opt)<>'string' or btrim(opt#>>'{}')='')
+      or jsonb_typeof(q->'answer') is distinct from 'number' or (q->>'answer') !~ '^[0-3]$'
+      then raise exception 'Mỗi câu cần bốn lựa chọn và một đáp án đúng.'; end if;
+    end loop;
+    insert into class_exams(id,class_id,title,subject,questions)
+    values(exam_key,target_class,btrim(p_data->>'title'),btrim(p_data->>'subject'),p_data->'questions')
+    on conflict(id) do nothing;
+    if not exists(select 1 from class_exams where id=exam_key and class_id=target_class and questions=p_data->'questions'
+     and title=btrim(p_data->>'title') and subject=btrim(p_data->>'subject')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
+   else
+    if not exists(select 1 from class_exams where id=exam_key and class_id=target_class)
+     then raise exception 'Đề không thuộc lớp này.'; end if;
+    if not exists(select 1 from class_students where class_id=target_class and
+      (p_data->>'recipient'='all' or student_id::text=p_data->>'recipient'))
+     then raise exception 'Chọn học sinh đang có trong lớp.'; end if;
+    insert into exam_recipients select target_class,exam_key,student_id from class_students where class_id=target_class
+     and (p_data->>'recipient'='all' or student_id::text=p_data->>'recipient') on conflict do nothing;
+   end if;
   elsif p_op is distinct from 'dashboard' then
    raise sqlstate 'PT403' using message='Thao tác không dành cho tài khoản gia sư.';
   end if;
   return jsonb_build_object('role',a.role,'username',a.username,'classes',(
-   select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'students',(
+   select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'exams',(
+    select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,'count',jsonb_array_length(e.questions),
+     'recipients',(select count(*) from exam_recipients er where er.exam_id=e.id)) order by e.created_at desc),'[]')
+    from class_exams e where e.class_id=tc.id),'students',(
     select coalesce(jsonb_agg(jsonb_build_object('id',st.id,'username',st.username,'parents',(
      select coalesce(jsonb_agg(pa.username order by pa.username),'[]') from class_parents cp
      join accounts pa on pa.id=cp.parent_id where cp.class_id=tc.id and cp.student_id=st.id
@@ -226,6 +273,18 @@ begin
       where r.topic_id=v->>'id' and r.profile_id=p->>'id' order by r.started_at desc limit 1))),'[]')
      from jsonb_array_elements(c->'topics') v where (p->'assigned') ? (v->>'id')))),'[]') into result
     from jsonb_array_elements(c->'profiles') p where p->>'id'=any(a.profiles);
+  select result || coalesce(jsonb_agg(item order by item->>'name'),'[]') into result from (
+   select jsonb_build_object('id','account:'||st.id,'name',st.username||' · '||tc.name,'topics',
+    jsonb_agg(jsonb_build_object('id','exam:'||e.id,'title',e.title,'subject',e.subject||' · '||tc.name,
+     'total',jsonb_array_length(e.questions),'progress',(select nh_private.summary(r) from attempts r
+      where r.profile_id='account:'||st.id and r.topic_id='exam:'||e.id
+      order by (a.role='parent' and r.complete) desc,r.started_at desc limit 1)) order by e.created_at desc)) item
+   from exam_recipients er join class_exams e on e.id=er.exam_id join accounts st on st.id=er.student_id
+   join tutor_classes tc on tc.id=er.class_id
+   where er.student_id=a.id or exists(select 1 from class_parents cp where cp.class_id=er.class_id
+    and cp.student_id=er.student_id and cp.parent_id=a.id)
+   group by tc.id,st.id
+  ) visible;
   return jsonb_build_object('role',a.role,'username',a.username,'profiles',result,'memberships',(
    select coalesce(jsonb_agg(jsonb_build_object('class',tc.name,'student',st.username,'tutor',tu.username)
     order by tc.name,st.username),'[]')
@@ -238,17 +297,29 @@ begin
  if a.role<>'student' then raise sqlstate 'PT403' using message='Hồ sơ phụ huynh chỉ có quyền xem.'; end if;
  select value into prof from jsonb_array_elements(c->'profiles') where value->>'id'=a.profiles[1];
  if p_op='start' then
-  select value into t from jsonb_array_elements(c->'topics') where value->>'id'=p_data->>'topic' and (prof->'assigned') ? (value->>'id');
+  learner:=a.profiles[1];
+  if p_data->>'topic' like 'exam:%' then
+   learner:='account:'||a.id;
+   select jsonb_build_object('id','exam:'||e.id,'title',e.title,'questions',e.questions) into t
+    from exam_recipients er join class_exams e on e.id=er.exam_id
+    where er.student_id=a.id and 'exam:'||e.id=p_data->>'topic';
+  else
+   select value into t from jsonb_array_elements(c->'topics') where value->>'id'=p_data->>'topic' and (prof->'assigned') ? (value->>'id');
+  end if;
   if t is null then raise sqlstate 'PT403' using message='Bài này chưa được giao.'; end if;
   -- Serialise concurrent starts for one profile/topic. Retried starts resume the open attempt.
-  perform pg_advisory_xact_lock(hashtext(a.profiles[1]),hashtext(t->>'id'));
-  select * into run from attempts where profile_id=a.profiles[1] and topic_id=t->>'id' and not complete;
+  perform pg_advisory_xact_lock(hashtext(learner),hashtext(t->>'id'));
+  select * into run from attempts where profile_id=learner and topic_id=t->>'id' and not complete;
   if not found then
-   insert into attempts(profile_id,topic_id,title,questions) values(a.profiles[1],t->>'id',t->>'title',t->'questions') returning * into run;
+   insert into attempts(profile_id,topic_id,title,questions) values(learner,t->>'id',t->>'title',t->'questions') returning * into run;
   end if;
  elsif p_op='answer' then
-  select * into run from attempts where id=(p_data->>'id')::uuid and profile_id=a.profiles[1] for update;
-  if not found or not coalesce((prof->'assigned') ? run.topic_id,false) or not exists
+  select * into run from attempts where id=(p_data->>'id')::uuid and profile_id in (a.profiles[1],'account:'||a.id) for update;
+  if not found then raise sqlstate 'PT403' using message='Lượt làm bài không khả dụng.'; end if;
+  if run.topic_id like 'exam:%' then
+   if not exists(select 1 from exam_recipients er where er.student_id=a.id and 'exam:'||er.exam_id=run.topic_id)
+    then raise sqlstate 'PT403' using message='Bài này chưa được giao.'; end if;
+  elsif not coalesce((prof->'assigned') ? run.topic_id,false) or not exists
    (select 1 from jsonb_array_elements(c->'topics') v where v->>'id'=run.topic_id)
    then raise sqlstate 'PT403' using message='Lượt làm bài không khả dụng.'; end if;
   idx:=(p_data->>'index')::integer; choice:=(p_data->>'choice')::integer;
