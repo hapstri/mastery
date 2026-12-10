@@ -93,7 +93,7 @@ function portalConfig(){
 }
 function sessionSlot(c){return 'nephoc-session:'+c.url}
 function endSession(v){
- if(v.c)sessionStorage.removeItem(sessionSlot(v.c));v.session=null;v.dashboard=null;v.run=null;v.feedback=null;v.role='student'
+ if(v.c)sessionStorage.removeItem(sessionSlot(v.c));v.session=null;v.dashboard=null;v.run=null;v.feedback=null;v.role='student';v.section='overview';v.practiceNote='';v.reviewIndex=0
 }
 function initPortal(){
  if(portal?.hash===location.hash)return;
@@ -103,9 +103,58 @@ function initPortal(){
  if(v.session)queueMicrotask(()=>loadDashboard(v))
 }
 function active(v){return portal===v&&classRoute()&&v.hash===location.hash}
+const studentSections={overview:'Tổng quan',tasks:'Bài được giao',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
+
+function notebookKey(v){
+ return JSON.stringify(['mastery-mistakes',v.c.url,v.dashboard.username,v.dashboard.profiles[0]?.id])
+}
+function readNotebook(v){
+ const records=JSON.parse(localStorage.getItem(notebookKey(v))||'[]');
+ const topics=v.dashboard.profiles.flatMap(p=>p.topics.map(t=>t.id));
+ return records.filter(r=>topics.includes(r.topic))
+}
+function rememberAnswer(v,run,feedback){
+ const records=readNotebook(v);
+ const id=JSON.stringify([run.topic,run.question.text,feedback.options,feedback.answer]);
+ const updated=records.filter(r=>r.id!==id);
+ if(feedback.choice!==feedback.answer)updated.push({id,topic:run.topic,title:run.title,text:run.question.text,
+  options:feedback.options,answer:feedback.answer,explanation:feedback.explanation});
+ localStorage.setItem(notebookKey(v),JSON.stringify(updated))
+}
+function studentPage(v){
+ const page=v.section||'overview', topics=v.dashboard.profiles.flatMap(p=>p.topics);
+ const nav=Object.entries(studentSections).map(([id,label])=>`<button class="tab ${page===id?'on':''}" data-online="section" data-id="${id}" aria-pressed="${page===id}">${label}</button>`).join('');
+ let body='';
+ if(page==='overview'){
+  const counts=[['Được giao',topics.length],['Đang làm',topics.filter(t=>t.progress&&!t.progress.done).length],['Hoàn thành',topics.filter(t=>t.progress?.done).length]];
+  body='<div class="statgrid">'+counts.map(([name,n])=>`<div class="stat"><span class="statname">${name}</span><strong>${n}</strong></div>`).join('')+'</div>';
+  const next=topics.find(t=>t.progress&&!t.progress.done)||topics.find(t=>!t.progress);
+  if(next)body+=studentTask(next);
+  else body+=topics.length?'Bạn đã hoàn thành các bài được giao.':'Chưa có bài được giao.'
+ }else if(page==='tasks'){
+  body=topics.length?topics.map(studentTask).join(''):'Chưa có bài được giao.'
+ }else if(page==='progress'){
+  body=topics.length?topics.map(t=>`<div class="listitem"><strong>${esc(t.title)}</strong><span>${esc(progressText(t.progress))}</span></div>`).join(''):'Tiến độ sẽ hiển thị khi có bài được giao.'
+ }else{
+  body='<p class="hint">Các câu trả lời sai được lưu trên trình duyệt này từ khi có Sổ lỗi sai. Trả lời đúng khi ôn để bỏ câu khỏi sổ.</p>';
+  try{
+   const rows=readNotebook(v),r=rows[v.reviewIndex??0];
+   if(r){
+    body+=`<div class="sectionhead"><strong>${esc(r.title)}</strong><span class="pill">${rows.length} câu cần ôn</span></div><h3 class="question">${esc(r.text)}</h3><div class="options">${r.options.map((o,i)=>`<button class="option" data-online="practice" data-id="${i}">${esc(o)}</button>`).join('')}</div>`;
+    if(rows.length>1)body+='<button class="linkbtn" data-online="skip">Ôn câu khác</button>'
+   }else body+='<p>Sổ lỗi sai đang trống.</p>';
+   if(v.practiceNote)body+='<div class="feedback">'+esc(v.practiceNote)+'</div>'
+  }catch{body+='<p>Trình duyệt chưa cho phép mở sổ trên thiết bị này.</p>'}
+ }
+ return `<nav class="filters" aria-label="Không gian học sinh">${nav}</nav><div class="sectionhead"><div><span class="subject">Học sinh · ${esc(v.dashboard.username)}</span><h2>${studentSections[page]}</h2></div><button class="btn" data-online="dash">Làm mới</button></div>${body}`
+}
+function studentTask(t){
+ return `<div class="listitem"><div><strong>${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${esc(progressText(t.progress))}</p></div><button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button></div>`
+}
+
 function portalPage(){
  initPortal();const v=portal;
- const welcome='<div class="class-intro"><div class="brand">'+masteryMark+'Mastery</div><h1>Lớp trực tuyến</h1><p>'+(v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò và đăng nhập bằng tài khoản gia sư đã cấp.')+'</p></div>';
+ const welcome='<div class="class-intro"><div class="brand">'+masteryMark+'Mastery</div><h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò và đăng nhập bằng tài khoản gia sư đã cấp.')+'</p></div>';
  let inner='';
  if(!v.session){
  inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>'+(!v.c?'<p class="hint">Thiết bị này chưa kết nối lớp. Hãy mở liên kết gia sư gửi, hoặc thiết lập dự án trong Dữ liệu cá nhân.</p>':'<p class="hint">Lớp tại '+esc(new URL(v.c.url).host)+'</p>')+'<div class="dialogend"><button class="btn primary" '+(!v.c||v.busy?'disabled':'')+'>'+(v.busy?'Đang đăng nhập…':'Đăng nhập')+'</button></div></form>'
@@ -116,14 +165,16 @@ function portalPage(){
  else if(a.done)inner+='<h3>Kết quả: '+esc(a.score)+'/10</h3>';
  else inner+='<h3 class="question">'+esc(a.question.text)+'</h3><div class="options">'+a.question.options.map((o,i)=>'<button class="option" data-online="pick" data-id="'+i+'"><span class="optletter">'+'ABCD'[i]+'</span>'+esc(o)+'</button>').join('')+'</div><p class="hint" style="margin-top:10px">Chọn một đáp án để gửi và chấm điểm.</p>';
  inner+='<div class="actions" style="margin-top:18px"><button class="btn" data-online="dash">Về danh sách bài</button></div>'
+ }else if(v.dashboard?.role==='student'){
+ inner=studentPage(v)
  }else if(v.dashboard){
- const d=v.dashboard,isStudent=d.role==='student';
- inner='<div class="sectionhead"><div><span class="subject">'+(isStudent?'Học sinh':'Phụ huynh')+' · '+esc(d.username)+'</span><h2>'+(isStudent?'Bài được giao':'Tiến độ của con')+'</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
+ const d=v.dashboard;
+ inner='<div class="sectionhead"><div><span class="subject">Phụ huynh · '+esc(d.username)+'</span><h2>Tiến độ của con</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
  if(!d.profiles.length)inner+='<p class="hint">Chưa có hồ sơ đang được chia sẻ với tài khoản này.</p>';
  for(const p of d.profiles){
- inner+='<h3 style="margin:19px 0 8px">'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+esc(progressText(t.progress))+'</p></div>'+(isStudent?'<button class="btn" data-online="start" data-id="'+esc(t.id)+'">'+(!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục')+'</button>':'')+'</div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
+ inner+='<h3 style="margin:19px 0 8px">'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+esc(progressText(t.progress))+'</p></div></div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
  }
- if(!isStudent)inner+='<p class="hint" style="margin-top:12px">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
+ inner+='<p class="hint" style="margin-top:12px">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
  }else inner='<p>Đang tải lớp học…</p><button class="btn" data-online="dash">Tải lại</button>';
  $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'<a href="#home">Về không gian cá nhân</a>')+'</div></main>';
  if(v.busy)document.querySelectorAll('[data-online]').forEach(b=>b.disabled=true);
@@ -144,12 +195,25 @@ async function loadDashboard(v){await portalWork(v,async()=>{v.dashboard=await p
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-online]');if(!b||b.disabled||!classRoute())return;
  const v=portal,op=b.dataset.online;
- if(op==='dash')return loadDashboard(v);
+ if(op==='dash'){if(v.run)v.section='tasks';return loadDashboard(v)}
  await portalWork(v,async()=>{
+  if(v.dashboard?.role==='student'&&op==='section'&&Object.hasOwn(studentSections,b.dataset.id)){
+   v.section=b.dataset.id;v.reviewIndex=0;v.practiceNote='';return
+  }
+  if(v.dashboard?.role==='student'&&['practice','skip'].includes(op)){
+   const rows=readNotebook(v),index=v.reviewIndex||0,r=rows[index];
+   if(!r)return;
+   if(op==='skip'){v.reviewIndex=(index+1)%rows.length;v.practiceNote='';return}
+   if(Number(b.dataset.id)===r.answer){
+    rows.splice(index,1);localStorage.setItem(notebookKey(v),JSON.stringify(rows));v.reviewIndex=0;
+    v.practiceNote='Chính xác. '+(r.explanation||'')
+   }else v.practiceNote='Chưa đúng. '+(r.explanation||'Hãy thử lại.');
+   return
+  }
   if(op==='exit'){
    await portalCall(v,'logout');endSession(v)
   }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null}
-  else if(op==='pick'){const a=v.run;v.run=await portalCall(v,'answer',{id:a.id,index:a.answered,choice:Number(b.dataset.id)});v.feedback=v.run.feedback}
+  else if(op==='pick'){const a=v.run;v.run=await portalCall(v,'answer',{id:a.id,index:a.answered,choice:Number(b.dataset.id)});v.feedback=v.run.feedback;try{rememberAnswer(v,a,v.feedback)}catch{v.message='Đã lưu đáp án trên lớp. Trình duyệt không thể lưu Sổ lỗi sai.'}}
   else if(op==='next')v.feedback=null
  })
 });
