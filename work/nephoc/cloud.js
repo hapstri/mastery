@@ -124,7 +124,7 @@ function endSession(v){
   const saved=JSON.parse(store.getItem(key)||'null');
   if(saved?.token===v.session.token)store.removeItem(key)
  }
- v.session=null;v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
+ v.session=null;v.classId=null;v.examDraft=null;v.className="";v.dashboard=null;v.run=null;v.feedback=null;v.section='overview';v.practiceNote='';v.reviewIndex=0
 }
 function initPortal(){
  if(portal?.hash===location.hash)return;
@@ -173,6 +173,13 @@ function familyClasses(d){
  if(!rows.length)return '';
  return '<h3>Lớp đang học</h3><ul class="listbox">'+rows.map(m=>`<li class="listitem"><div><strong>${esc(m.class)}</strong><p class="hint">${d.role==='parent'?esc(m.student)+' · ':''}Gia sư: ${esc(m.tutor)}</p></div></li>`).join('')+'</ul>'
 }
+function manageButton(op,label,attributes='',confirmText=''){
+ return `<button class="btn" data-online="${op}" ${attributes} data-confirm="${esc(confirmText)}">${esc(label)}</button>`
+}
+function classResults(c){
+ return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><div class="sectionhead"><div><span class="subject">${esc(c.name)}</span><h2>Kết quả học tập</h2></div><button class="btn" data-online="dash">Làm mới</button></div>`+
+ (c.exams.length?c.exams.map(e=>`<section><h3>${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):'<p>Chưa giao bài.</p>'}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
+}
 function classExams(v,c){
  const draft=v.examDraft||{},exams=c.exams||[],students=c.students||[];
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
@@ -182,7 +189,7 @@ function classExams(v,c){
   <label class="field">Câu hỏi<textarea name="questions" rows="6" required placeholder="${esc(example)}">${esc(draft.questions||'')}</textarea></label>
   <details><summary>Xem mẫu đề</summary><pre class="mono">${esc(example)}</pre><p>Tách các câu bằng một dòng trống.</p></details>
   <button class="btn primary">Lưu đề</button></form>
-  <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span></li>`).join('')}</ul>
+  <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span>${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
   ${students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select></label>
   <label class="field">Giao cho<select name="recipient"><option value="all">Cả lớp (${students.length} học sinh hiện tại)</option>${students.map(st=>`<option value="${esc(st.id)}">${esc(st.username)}</option>`).join('')}</select></label>
   <button class="btn primary">Giao bài</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
@@ -191,9 +198,10 @@ function classRoster(c){
  const students=c.students||[];
  const usernameField=role=>`<label class="field">Tên đăng nhập ${role}<input name="username" required maxlength="48" autocapitalize="none" autocomplete="off"></label>`;
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
+  <details><summary>Cài đặt lớp</summary><form data-roster="rename_class"><label class="field">Tên lớp mới<input name="name" value="${esc(c.name)}" maxlength="100" required></label><button class="btn">Đổi tên lớp</button></form>${!students.length&&!c.exams?.length?manageButton('delete_class','Xóa lớp trống','',`Xóa lớp “${c.name}”?`):''}</details>
   <form data-roster="add_student">${usernameField('học sinh')}<button class="btn">Thêm học sinh</button></form>
   <h3>Danh sách học sinh (${students.length})</h3>
-  ${students.length?`<ul class="listbox">${students.map(s=>`<li class="listitem"><div><strong>${esc(s.username)}</strong><p class="hint">${s.parents.length?'Phụ huynh: '+s.parents.map(esc).join(', '):'Chưa liên kết phụ huynh'}</p></div></li>`).join('')}</ul>
+  ${students.length?`<ul class="listbox">${students.map(s=>`<li class="listitem"><div><strong>${esc(s.username)}</strong><p class="hint">${s.parents.length?'Phụ huynh: '+s.parents.map(esc).join(', '):'Chưa liên kết phụ huynh'}</p><details><summary>Quản lý liên kết</summary>${s.parents.map(name=>manageButton('unlink_parent','Gỡ '+name,`data-student="${esc(s.id)}" data-username="${esc(name)}"`,`Gỡ liên kết giữa ${name} và ${s.username} trong lớp này?`)).join('')}${manageButton('remove_student','Gỡ khỏi lớp',`data-student="${esc(s.id)}"`,`Gỡ ${s.username} khỏi lớp, thu hồi bài được giao và liên kết phụ huynh trong lớp này?`)}</details></div></li>`).join('')}</ul>
   <form data-roster="link_parent"><label class="field">Học sinh trong lớp<select name="student_id" required><option value="">Chọn học sinh</option>${students.map(s=>`<option value="${esc(s.id)}">${esc(s.username)}</option>`).join('')}</select></label>
   ${usernameField('phụ huynh')}<button class="btn">Liên kết phụ huynh</button></form>`:'<p>Thêm học sinh bằng tên đăng nhập các em đã đăng ký trên Mastery.</p>'}`
 }
@@ -248,9 +256,9 @@ function portalPage(){
   inner=`<div class="sectionhead"><div><span class="subject">Gia sư · ${esc(v.dashboard.username)}</span><h2>Lớp của tôi</h2></div></div>
    <form id="createClass"><label class="field">Tên lớp<input name="name" maxlength="100" required placeholder="Ví dụ: Toán lớp 8" value="${esc(v.className||'')}"></label>
    <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
-   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Đề và bài giao</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
+   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Đề và bài giao</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
   const selected=classes.find(c=>c.id===v.classId);
-  if(selected)inner=v.classView==='exams'?classExams(v,selected):classRoster(selected);
+  if(selected)inner=v.classView==='results'?classResults(selected):v.classView==='exams'?classExams(v,selected):classRoster(selected);
  }else if(v.dashboard){
  const d=v.dashboard;
  inner='<div class="sectionhead"><div><span class="subject">Phụ huynh · '+esc(d.username)+'</span><h2>Tiến độ của con</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
@@ -297,7 +305,7 @@ function portalPage(){
    e.preventDefault();
    const draft={title:f.title.value.trim(),subject:f.subject.value.trim(),questions:f.questions.value};
    const old=v.examDraft;
-   draft.id=old&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions?old.id:uid();
+   draft.id=old?.id&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions?old.id:uid();
    v.examDraft=draft;
    return portalWork(v,async()=>{
     v.dashboard=await portalCall(v,'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,questions:parseImport(draft.questions)});
@@ -341,8 +349,18 @@ document.addEventListener('click',async e=>{
  const v=portal,op=b.dataset.online;
  if(op==='menu'){document.body.classList.toggle('menuopen');return}
  document.body.classList.remove('menuopen');
- if(['roster','exams','class-list'].includes(op)){
+ if(['roster','exams','results','class-list'].includes(op)){
   v.classView=op;v.examDraft=null;v.classId=b.dataset.id||null;v.message='';portalPage();return
+ }
+ if(['read_exam','delete_class','delete_exam','withdraw','unlink_parent','remove_student'].includes(op)){
+  if(b.dataset.confirm&&!window.confirm(b.dataset.confirm))return;
+  return portalWork(v,async()=>{
+   const data=await portalCall(v,op,{class_id:v.classId,exam_id:b.dataset.exam,student_id:b.dataset.student,username:b.dataset.username});
+   if(op==='read_exam'){
+    v.examDraft={title:data.title+' (bản sao)',subject:data.subject,questions:JSON.stringify(data.questions,null,2)};
+    toast('Có thể chỉnh sửa rồi lưu thành đề mới.');window.scrollTo(0,0)
+   }else{v.dashboard=data;if(op==='delete_class')v.classId=null;toast('Đã cập nhật.')}
+  })
  }
  if(op==='mode'){v.signup=!v.signup;v.role=$('#classLogin input:checked').value;v.username=$('#classLogin [name=username]').value;v.message='';portalPage();return}
  if(op==='dash'){if(v.run)v.section='tasks';return loadDashboard(v)}

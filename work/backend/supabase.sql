@@ -207,7 +207,7 @@ begin
    insert into tutor_classes(tutor_id,name) values(a.id,btrim(p_data->>'name'))
     on conflict(tutor_id,name) do nothing;
   elsif p_op in ('add_student','link_parent') then
-   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id;
+   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
    if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể chỉnh sửa lớp của mình.'; end if;
    select id into target_account from accounts where username=lower(btrim(p_data->>'username'))
     and role=case when p_op='add_student' then 'student' else 'parent' end;
@@ -221,7 +221,7 @@ begin
     insert into class_parents values(target_class,target_student,target_account) on conflict do nothing;
    end if;
   elsif p_op in ('upload_exam','assign_exam') then
-   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id;
+   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
    if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể giao bài trong lớp của mình.'; end if;
    exam_key:=(p_data->>'exam_id')::uuid;
    if p_op='upload_exam' then
@@ -249,12 +249,47 @@ begin
     insert into exam_recipients select target_class,exam_key,student_id from class_students where class_id=target_class
      and (p_data->>'recipient'='all' or student_id::text=p_data->>'recipient') on conflict do nothing;
    end if;
+  elsif p_op in ('rename_class','delete_class','remove_student','unlink_parent','withdraw','delete_exam','read_exam') then
+   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
+   if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể quản lý lớp của mình.'; end if;
+   target_student:=(p_data->>'student_id')::uuid;
+   exam_key:=(p_data->>'exam_id')::uuid;
+   case p_op
+    when 'rename_class' then
+     if coalesce(length(btrim(p_data->>'name')),0) not between 1 and 100 then raise exception 'Tên lớp cần 1–100 ký tự.'; end if;
+     update tutor_classes set name=btrim(p_data->>'name') where id=target_class;
+    when 'delete_class' then
+     if exists(select 1 from class_students where class_id=target_class) or exists(select 1 from class_exams where class_id=target_class)
+      then raise exception 'Chỉ có thể xóa lớp trống.'; end if;
+     delete from tutor_classes where id=target_class;
+    when 'remove_student' then
+     delete from class_students where class_id=target_class and student_id=target_student;
+    when 'unlink_parent' then
+     delete from class_parents where class_id=target_class and student_id=target_student
+      and parent_id=(select id from accounts where username=p_data->>'username' and role='parent');
+    when 'withdraw' then
+     delete from exam_recipients where class_id=target_class and exam_id=exam_key and student_id=target_student;
+    when 'delete_exam' then
+     if exists(select 1 from exam_recipients where class_id=target_class and exam_id=exam_key)
+      then raise exception 'Hãy thu hồi các bài đã giao trước khi xóa đề.'; end if;
+     delete from attempts where topic_id='exam:'||exam_key and exists(select 1 from class_exams where class_id=target_class and id=exam_key);
+     delete from class_exams where class_id=target_class and id=exam_key;
+    when 'read_exam' then
+     select to_jsonb(e) into result from class_exams e where class_id=target_class and id=exam_key;
+     if not found then raise exception 'Đề không thuộc lớp này.'; end if;
+     return result;
+   end case;
   elsif p_op is distinct from 'dashboard' then
    raise sqlstate 'PT403' using message='Thao tác không dành cho tài khoản gia sư.';
   end if;
   return jsonb_build_object('role',a.role,'username',a.username,'classes',(
    select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'exams',(
     select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,'count',jsonb_array_length(e.questions),
+     'results',(select coalesce(jsonb_agg(jsonb_build_object('student',u.username,'student_id',u.id,'progress',
+       (select nh_private.summary(r) from attempts r where r.topic_id='exam:'||e.id and r.profile_id='account:'||u.id order by started_at desc limit 1),
+       'scores',(select coalesce(jsonb_agg(round(r.correct*10.0/jsonb_array_length(r.questions),1) order by started_at desc),'[]') from attempts r
+        where r.topic_id='exam:'||e.id and r.profile_id='account:'||u.id and complete)) order by u.username),'[]')
+      from exam_recipients er join accounts u on u.id=er.student_id where er.exam_id=e.id),
      'recipients',(select count(*) from exam_recipients er where er.exam_id=e.id)) order by e.created_at desc),'[]')
     from class_exams e where e.class_id=tc.id),'students',(
     select coalesce(jsonb_agg(jsonb_build_object('id',st.id,'username',st.username,'parents',(
