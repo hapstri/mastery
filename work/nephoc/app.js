@@ -133,14 +133,30 @@ function appearanceDialog(){
  $('#defaultAccent').onclick=()=>{accent.value='#ff681f';save()}
 }
 function showGuide(){
- dialog('Hướng dẫn sử dụng Mastery',`
-  <div class="mode-guide">
-   <section><h3>Học theo lớp</h3><p>Chọn <b>Online</b>. Nếu đây là lần đầu, chọn <b>Tạo tài khoản</b>, chọn vai trò Học sinh hoặc Phụ huynh rồi đặt tên đăng nhập và mật khẩu. Nếu đã có tài khoản, chọn đúng vai trò và đăng nhập.</p></section>
-   <section><h3>Tạo lớp dạy</h3><p>Chọn vai trò <b>Gia sư</b> để tạo tài khoản hoặc đăng nhập. Trong <b>Lớp của tôi</b>, nhập tên lớp rồi chọn <b>Tạo lớp</b>.</p></section>
-   <section><h3>Kết nối với gia sư</h3><p>Gửi tên đăng nhập cho gia sư để được liên kết với hồ sơ học tập. Bạn chỉ cần gửi tên đăng nhập. Hãy giữ mật khẩu cho riêng mình.</p></section>
-   <section><h3>Sau khi được liên kết</h3><p><b>Học sinh</b> mở mục <b>Bài được giao</b>, chọn bài rồi bấm <b>Làm bài</b> hoặc <b>Tiếp tục</b>.</p><p><b>Phụ huynh</b> mở <b>Tiến độ của con</b> sau khi đăng nhập để xem bài đã làm và kết quả của từng con.</p></section>
-   <section><h3>Tự ôn trên thiết bị</h3><p>Chọn <b>Offline</b> để mở không gian cá nhân. Bài làm ở đây được lưu riêng trên trình duyệt này. Để gia sư và phụ huynh xem được kết quả bài được giao, hãy làm bài trong chế độ Online.</p></section>
-  </div>`)
+ const role=classRoute()?portal?.dashboard?.role:null;
+ const tutorials=[
+  ['student','Học sinh',[
+   'Chọn <b>Online → Học sinh</b>. Nếu đây là lần đầu, bấm <b>Tạo tài khoản</b>, đăng ký rồi đăng nhập.',
+   'Cho gia sư biết tên đăng nhập của em để gia sư thêm em vào lớp. Mở <b>Bài được giao</b> để xem các bài cần làm.',
+   'Chọn <b>Làm bài</b> và trả lời từng câu. Mastery lưu từng đáp án. Nếu dừng giữa chừng, mở lại bài và chọn <b>Tiếp tục</b>.',
+   'Xem điểm trong <b>Tiến độ</b>. Mở <b>Sổ lỗi sai</b> trên cùng trình duyệt để ôn lại. Khi muốn tự ôn riêng trên thiết bị, chọn <b>Offline</b>.'
+  ]],
+  ['tutor','Gia sư',[
+   'Chọn <b>Online → Gia sư</b>, đăng nhập hoặc tạo tài khoản. Vào <b>Quản lý lớp</b>, nhập tên lớp rồi chọn <b>Tạo lớp</b>.',
+   'Mở <b>Học sinh và phụ huynh</b>, chọn lớp và chọn tài khoản học sinh rồi bấm <b>Thêm học sinh</b>. Để liên kết gia đình, chọn học sinh trong lớp, chọn tài khoản phụ huynh rồi bấm <b>Liên kết phụ huynh</b>. Nếu tài khoản vừa đăng ký chưa xuất hiện, bấm <b>Làm mới danh sách tài khoản</b>.',
+   'Vào <b>Kho đề và giao bài</b>. Tải tệp TXT, Markdown hoặc JSON, hoặc dán câu hỏi theo <b>Xem mẫu đề</b>. Điền tên đề, môn học rồi bấm <b>Lưu đề</b>.',
+   'Chọn đề, chọn cả lớp hoặc một học sinh rồi bấm <b>Giao bài</b>. Mở <b>Theo dõi kết quả</b> để xem tiến độ và điểm từng em. Bấm <b>Làm mới</b> để cập nhật.'
+  ]],
+  ['parent','Phụ huynh',[
+   'Chọn <b>Online → Phụ huynh</b>. Nếu chưa có tài khoản, bấm <b>Tạo tài khoản</b>, đăng ký rồi đăng nhập.',
+   'Cho gia sư biết tên đăng nhập của phụ huynh và của con để gia sư liên kết hai tài khoản trong lớp. Nếu theo dõi nhiều con, cho gia sư biết tài khoản của từng em.',
+   'Sau khi đăng nhập, xem <b>Tiến độ của con</b>. Tìm tên con và lớp để biết bài nào chưa làm, đang làm hoặc đã hoàn thành. Điểm hiển thị theo thang 10.',
+   'Nếu vừa được liên kết hoặc con vừa làm bài xong, bấm <b>Làm mới</b> để xem kết quả mới nhất.'
+  ]]
+ ];
+ dialog('Hướng dẫn sử dụng Mastery','<div class="role-guides">'+tutorials.map(([id,label,steps])=>
+  `<details name="mastery-tutorial" ${id===role?'open':''}><summary>${label}</summary><ol>${steps.map(step=>'<li>'+step+'</li>').join('')}</ol></details>`
+ ).join('')+'</div>')
 }
 function gatePanel(){return '<div class="panel empty">'+ic('lock')+'<h3>Khu vực gia sư</h3><p>'+(!state.pin?'Đặt mã PIN để quản lý chuyên đề, giao bài và theo dõi tiến độ.':'Nhập mã PIN để vào khu vực quản lý.')+'</p><div style="margin-top:15px">'+button(state.pin?'Mở khóa':'Tạo mã PIN','unlock','lock','primary')+'</div></div>'}
 function dialog(title,html){$('#dialogBody').innerHTML='<div class="dialoghead"><h2 id="dialogTitle">'+esc(title)+'</h2><button class="iconbtn" data-a="close" aria-label="Đóng">'+ic('close')+'</button></div>'+html;dia.setAttribute('aria-labelledby','dialogTitle');if(!dia.open)dia.showModal()}
