@@ -104,6 +104,7 @@ function showGuide(){
  dialog('Hướng dẫn sử dụng Mastery',`
   <div class="mode-guide">
    <section><h3>Học theo lớp</h3><p>Chọn <b>Online</b>. Nếu đây là lần đầu, chọn <b>Tạo tài khoản</b>, chọn vai trò Học sinh hoặc Phụ huynh rồi đặt tên đăng nhập và mật khẩu. Nếu đã có tài khoản, chọn đúng vai trò và đăng nhập.</p></section>
+   <section><h3>Tạo lớp dạy</h3><p>Chọn vai trò <b>Gia sư</b> để tạo tài khoản hoặc đăng nhập. Trong <b>Lớp của tôi</b>, nhập tên lớp rồi chọn <b>Tạo lớp</b>.</p></section>
    <section><h3>Kết nối với gia sư</h3><p>Gửi tên đăng nhập cho gia sư để được liên kết với hồ sơ học tập. Bạn chỉ cần gửi tên đăng nhập. Hãy giữ mật khẩu cho riêng mình.</p></section>
    <section><h3>Sau khi được liên kết</h3><p><b>Học sinh</b> mở mục <b>Bài được giao</b>, chọn bài rồi bấm <b>Làm bài</b> hoặc <b>Tiếp tục</b>.</p><p><b>Phụ huynh</b> mở <b>Tiến độ của con</b> sau khi đăng nhập để xem bài đã làm và kết quả của từng con.</p></section>
    <section><h3>Tự ôn trên thiết bị</h3><p>Chọn <b>Offline</b> để mở không gian cá nhân. Bài làm ở đây được lưu riêng trên trình duyệt này. Để gia sư và phụ huynh xem được kết quả bài được giao, hãy làm bài trong chế độ Online.</p></section>

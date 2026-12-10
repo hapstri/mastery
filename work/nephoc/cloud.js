@@ -201,10 +201,10 @@ function studentTask(t){
 
 function portalPage(){
  initPortal();const v=portal;
- const welcome='<div class="class-intro">'+modeHeader(true)+'<h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
+ const welcome='<div class="class-intro">'+modeHeader(true)+'<h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?.role==='tutor'?'Tạo và xem các lớp bạn phụ trách.':v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
  let inner='';
  if(!v.session){
- inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+(v.signup?'':'<label class="check"><input type="checkbox" name="remember" '+(v.remember?'checked':'')+'>Duy trì đăng nhập trên thiết bị này</label>')+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
+ inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users'],['tutor','Gia sư','layers']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+(v.signup?'':'<label class="check"><input type="checkbox" name="remember" '+(v.remember?'checked':'')+'>Duy trì đăng nhập trên thiết bị này</label>')+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
  }else if(v.run){
  const a=v.run,fb=v.feedback;
  inner='<div class="sectionhead"><h2>'+esc(a.title)+'</h2><span class="pill">'+a.answered+'/'+a.total+'</span></div>';
@@ -214,6 +214,12 @@ function portalPage(){
  inner+='<div class="actions" style="margin-top:18px"><button class="btn" data-online="dash">Về danh sách bài</button></div>'
  }else if(v.dashboard?.role==='student'){
  inner=studentPage(v)
+ }else if(v.dashboard?.role==='tutor'){
+  const classes=v.dashboard.classes;
+  inner=`<div class="sectionhead"><div><span class="subject">Gia sư · ${esc(v.dashboard.username)}</span><h2>Lớp của tôi</h2></div></div>
+   <form id="createClass"><label class="field">Tên lớp<input name="name" maxlength="100" required placeholder="Ví dụ: Toán lớp 8" value="${esc(v.className||'')}"></label>
+   <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
+   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem">'+esc(c.name)+'</li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
  }else if(v.dashboard){
  const d=v.dashboard;
  inner='<div class="sectionhead"><div><span class="subject">Phụ huynh · '+esc(d.username)+'</span><h2>Tiến độ của con</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
@@ -231,11 +237,19 @@ function portalPage(){
  }
  if(v.dashboard?.role==='student')paint();
  if(v.busy)document.querySelectorAll('[data-online]').forEach(b=>b.disabled=true);
+ const createForm=$('#createClass');
+ if(createForm)createForm.onsubmit=e=>{
+  e.preventDefault();v.className=createForm.elements.name.value.trim();
+  return portalWork(v,async()=>{
+   if(!v.className)throw Error('Hãy nhập tên lớp.');
+   v.dashboard=await portalCall(v,'create_class',{name:v.className});v.className=''
+  })
+ };
  const f=$('#classLogin');if(f)f.onsubmit=async e=>{e.preventDefault();const data=new FormData(f);v.role=data.get('role');v.username=data.get('username');if(!v.signup)v.remember=data.has('remember');
  await portalWork(v,async()=>{
   if(v.signup){
    await rpc(v.c,'register',{p_username:v.username,p_password:data.get('password'),p_role:v.role});
-   v.signup=false;v.message='Đã tạo tài khoản. Đăng nhập để xem trạng thái liên kết.';return
+   v.signup=false;v.message=v.role==='tutor'?'Đã tạo tài khoản gia sư. Đăng nhập để tạo lớp đầu tiên.':'Đã tạo tài khoản. Đăng nhập để xem trạng thái liên kết.';return
   }
   const login=await rpc(v.c,'login',{p_username:v.username,p_password:data.get('password'),p_role:v.role});
   if(!active(v))return;

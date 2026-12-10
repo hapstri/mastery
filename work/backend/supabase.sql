@@ -22,6 +22,18 @@ create table if not exists nh_private.accounts (
 alter table nh_private.accounts drop constraint if exists accounts_check;
 alter table nh_private.accounts add constraint accounts_check check(role='parent' or cardinality(profiles)<=1);
 
+alter table nh_private.accounts drop constraint if exists accounts_role_check;
+alter table nh_private.accounts add constraint accounts_role_check check(role in ('student','parent','tutor'));
+
+create table if not exists nh_private.tutor_classes (
+ id uuid primary key default gen_random_uuid(),
+ tutor_id uuid not null references nh_private.accounts(id),
+ name text not null check(length(name) between 1 and 100),
+ created_at timestamptz not null default now(),
+ unique(tutor_id,name)
+);
+alter table nh_private.tutor_classes enable row level security;
+
 create table if not exists nh_private.sessions (
  token_hash bytea primary key, account_id uuid not null references nh_private.accounts on delete cascade,
  expires_at timestamptz not null
@@ -85,7 +97,7 @@ begin
   if not found then raise exception 'Danh mục đã đổi. Kết nối lại trước khi xuất bản.'; end if;
  elsif p_op='link' then
   perform pg_advisory_xact_lock(4432001);
-  select role into strict role_in from accounts where id=(p_data->>'id')::uuid for update;
+  select role into strict role_in from accounts where role<>'tutor' and id=(p_data->>'id')::uuid for update;
   if jsonb_typeof(p_data->'profiles') is distinct from 'array' then raise exception 'Thiếu danh sách hồ sơ.'; end if;
   select array(select distinct jsonb_array_elements_text(p_data->'profiles')) into linked;
   if (role_in='student' and cardinality(linked)>1) or exists(
@@ -107,7 +119,7 @@ begin
  elsif p_op is distinct from 'status' then raise exception 'Thao tác không hợp lệ.'; end if;
  select * into c from classroom where singleton;
  return jsonb_build_object('revision',c.revision,'accounts',(select coalesce(jsonb_agg(jsonb_build_object(
-  'id',a.id,'username',a.username,'role',a.role,'profiles',a.profiles) order by a.username),'[]') from accounts a),'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
+  'id',a.id,'username',a.username,'role',a.role,'profiles',a.profiles) order by a.username),'[]') from accounts a where a.role<>'tutor'),'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
  'progress',(select coalesce(jsonb_agg(nh_private.summary(a) order by a.updated_at desc),'[]') from (select * from attempts order by updated_at desc limit 100) a));
 exception when unique_violation then raise exception 'Tên đăng nhập đã được sử dụng.';
 end $$;
@@ -116,7 +128,7 @@ create or replace function public.nh_register(p_username text,p_password text,p_
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
 declare u text:=lower(btrim(p_username));
 begin
- if coalesce(u,'') !~ '^[a-z0-9_.-]{3,48}$' or p_role is null or p_role not in ('student','parent')
+ if coalesce(u,'') !~ '^[a-z0-9_.-]{3,48}$' or p_role is null or p_role not in ('student','parent','tutor')
     or p_password is null or length(p_password)<8 or octet_length(p_password)>72
  then raise exception 'Dùng tên đăng nhập 3–48 ký tự và mật khẩu ít nhất 8 ký tự, tối đa 72 byte.'; end if;
  insert into accounts(username,passhash,role,profiles)
@@ -131,7 +143,7 @@ create or replace function public.nh_login(p_username text,p_password text,p_rol
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
 declare a accounts; k text; denied jsonb:='{"error":"Tên đăng nhập, mật khẩu hoặc vai trò chưa đúng."}';
 begin
- if p_password is null or octet_length(p_password)>72 or p_role is null or p_role not in ('student','parent') then return denied; end if;
+ if p_password is null or octet_length(p_password)>72 or p_role is null or p_role not in ('student','parent','tutor') then return denied; end if;
  select * into a from accounts where username=lower(btrim(p_username)) for update;
  if not found then return denied; end if;
  if a.failures>=5 and a.last_failure>now()-interval '10 minutes' then return denied; end if;
@@ -157,6 +169,20 @@ begin
  -- Renew at most once per day while the family uses the classroom.
  update sessions set expires_at=now()+interval '30 days'
  where token_hash=digest_key and expires_at<now()+interval '29 days' and expires_at>now();
+ if a.role='tutor' then
+  if p_op='create_class' then
+   if jsonb_typeof(p_data->'name') is distinct from 'string' or length(btrim(p_data->>'name')) not between 1 and 100
+    then raise exception 'Nhập tên lớp từ 1 đến 100 ký tự.'; end if;
+   insert into tutor_classes(tutor_id,name) values(a.id,btrim(p_data->>'name'))
+    on conflict(tutor_id,name) do nothing;
+  elsif p_op is distinct from 'dashboard' then
+   raise sqlstate 'PT403' using message='Thao tác không dành cho tài khoản gia sư.';
+  end if;
+  return jsonb_build_object('role',a.role,'username',a.username,'classes',(
+   select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name) order by tc.created_at desc,tc.id),'[]')
+   from tutor_classes tc where tc.tutor_id=a.id));
+ end if;
+ if p_op='create_class' then raise sqlstate 'PT403' using message='Chỉ gia sư có thể tạo lớp.'; end if;
  select catalog into c from classroom where singleton;
  if p_op='dashboard' then
   select coalesce(jsonb_agg(jsonb_build_object('name',p->>'name','id',p->>'id','topics',(
