@@ -168,10 +168,25 @@ function rememberAnswer(v,run,feedback){
   options:feedback.options,answer:feedback.answer,explanation:feedback.explanation});
  localStorage.setItem(notebookKey(v),JSON.stringify(updated))
 }
+function familyClasses(d){
+ const rows=d.memberships||[];
+ if(!rows.length)return '';
+ return '<h3>Lớp đang học</h3><ul class="listbox">'+rows.map(m=>`<li class="listitem"><div><strong>${esc(m.class)}</strong><p class="hint">${d.role==='parent'?esc(m.student)+' · ':''}Gia sư: ${esc(m.tutor)}</p></div></li>`).join('')+'</ul>'
+}
+function classRoster(c){
+ const students=c.students||[];
+ const usernameField=role=>`<label class="field">Tên đăng nhập ${role}<input name="username" required maxlength="48" autocapitalize="none" autocomplete="off"></label>`;
+ return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
+  <form data-roster="add_student">${usernameField('học sinh')}<button class="btn">Thêm học sinh</button></form>
+  <h3>Danh sách học sinh (${students.length})</h3>
+  ${students.length?`<ul class="listbox">${students.map(s=>`<li class="listitem"><div><strong>${esc(s.username)}</strong><p class="hint">${s.parents.length?'Phụ huynh: '+s.parents.map(esc).join(', '):'Chưa liên kết phụ huynh'}</p></div></li>`).join('')}</ul>
+  <form data-roster="link_parent"><label class="field">Học sinh trong lớp<select name="student_id" required><option value="">Chọn học sinh</option>${students.map(s=>`<option value="${esc(s.id)}">${esc(s.username)}</option>`).join('')}</select></label>
+  ${usernameField('phụ huynh')}<button class="btn">Liên kết phụ huynh</button></form>`:'<p>Thêm học sinh bằng tên đăng nhập các em đã đăng ký trên Mastery.</p>'}`
+}
 function studentPage(v){
  const page=v.section||'overview', topics=v.dashboard.profiles.flatMap(p=>p.topics);
  let body='';
- if(!v.dashboard.profiles.length)return head('Chờ liên kết')+'<p>Gia sư sẽ liên kết tài khoản của bạn với hồ sơ học sinh.</p><button class="btn" data-online="dash">Làm mới</button>';
+ if(!v.dashboard.profiles.length&&!v.dashboard.memberships?.length)return head('Chờ liên kết')+'<p>Gia sư sẽ liên kết tài khoản của bạn với hồ sơ học sinh.</p><button class="btn" data-online="dash">Làm mới</button>';
  if(page==='overview'){
   const counts=[['Được giao',topics.length],['Đang làm',topics.filter(t=>t.progress&&!t.progress.done).length],['Hoàn thành',topics.filter(t=>t.progress?.done).length]];
   body='<div class="statgrid">'+counts.map(([name,n])=>`<div class="stat"><span class="statname">${name}</span><strong>${n}</strong></div>`).join('')+'</div>';
@@ -213,17 +228,20 @@ function portalPage(){
  else inner+='<h3 class="question">'+esc(a.question.text)+'</h3><div class="options">'+a.question.options.map((o,i)=>'<button class="option" data-online="pick" data-id="'+i+'"><span class="optletter">'+'ABCD'[i]+'</span>'+esc(o)+'</button>').join('')+'</div><p class="hint" style="margin-top:10px">Chọn một đáp án để gửi và chấm điểm.</p>';
  inner+='<div class="actions" style="margin-top:18px"><button class="btn" data-online="dash">Về danh sách bài</button></div>'
  }else if(v.dashboard?.role==='student'){
- inner=studentPage(v)
+ inner=studentPage(v)+((v.section||'overview')==='overview'?familyClasses(v.dashboard):'')
  }else if(v.dashboard?.role==='tutor'){
   const classes=v.dashboard.classes;
   inner=`<div class="sectionhead"><div><span class="subject">Gia sư · ${esc(v.dashboard.username)}</span><h2>Lớp của tôi</h2></div></div>
    <form id="createClass"><label class="field">Tên lớp<input name="name" maxlength="100" required placeholder="Ví dụ: Toán lớp 8" value="${esc(v.className||'')}"></label>
    <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
-   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem">'+esc(c.name)+'</li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
+   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
+  const selected=classes.find(c=>c.id===v.classId);
+  if(selected)inner=classRoster(selected);
  }else if(v.dashboard){
  const d=v.dashboard;
  inner='<div class="sectionhead"><div><span class="subject">Phụ huynh · '+esc(d.username)+'</span><h2>Tiến độ của con</h2></div><button class="btn" data-online="dash">Làm mới</button></div>';
- if(!d.profiles.length)inner+='<p class="hint">Đang chờ gia sư liên kết tài khoản với hồ sơ của con.</p>';
+ inner+=familyClasses(d);
+ if(!d.profiles.length&&!d.memberships?.length)inner+='<p class="hint">Đang chờ gia sư liên kết tài khoản với hồ sơ của con.</p>';
  for(const p of d.profiles){
  inner+='<h3 style="margin:19px 0 8px">'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+esc(progressText(t.progress))+'</p></div></div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
  }
@@ -236,7 +254,16 @@ function portalPage(){
   $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${modeHeader(true,'data-online="section" data-id="overview"')}<div class="navgroup">KHÔNG GIAN HỌC</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>Học sinh</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>Không gian học / ${esc(studentSections[section])}</div></header><main id="main">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
  }
  if(v.dashboard?.role==='student')paint();
- if(v.busy)document.querySelectorAll('[data-online]').forEach(b=>b.disabled=true);
+ if(v.busy)document.querySelectorAll('[data-online], [data-roster] input, [data-roster] select, [data-roster] button').forEach(b=>b.disabled=true);
+ for(const form of document.querySelectorAll('[data-roster]')){
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const data=Object.fromEntries(new FormData(form));
+   return portalWork(v,async()=>{
+    v.dashboard=await portalCall(v,form.dataset.roster,{...data,class_id:v.classId})
+   })
+  }
+ }
  const createForm=$('#createClass');
  if(createForm)createForm.onsubmit=e=>{
   e.preventDefault();v.className=createForm.elements.name.value.trim();
@@ -273,6 +300,9 @@ document.addEventListener('click',async e=>{
  const v=portal,op=b.dataset.online;
  if(op==='menu'){document.body.classList.toggle('menuopen');return}
  document.body.classList.remove('menuopen');
+ if(op==='roster'||op==='class-list'){
+  v.classId=op==='roster'?b.dataset.id:null;v.message='';portalPage();return
+ }
  if(op==='mode'){v.signup=!v.signup;v.role=$('#classLogin input:checked').value;v.username=$('#classLogin [name=username]').value;v.message='';portalPage();return}
  if(op==='dash'){if(v.run)v.section='tasks';return loadDashboard(v)}
  await portalWork(v,async()=>{

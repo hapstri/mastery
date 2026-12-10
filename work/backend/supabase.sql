@@ -34,6 +34,21 @@ create table if not exists nh_private.tutor_classes (
 );
 alter table nh_private.tutor_classes enable row level security;
 
+create table if not exists nh_private.class_students (
+ class_id uuid references nh_private.tutor_classes on delete cascade,
+ student_id uuid references nh_private.accounts on delete cascade,
+ primary key(class_id,student_id)
+);
+create table if not exists nh_private.class_parents (
+ class_id uuid, student_id uuid, parent_id uuid references nh_private.accounts on delete cascade,
+ primary key(class_id,student_id,parent_id),
+ foreign key(class_id,student_id) references nh_private.class_students on delete cascade
+);
+alter table nh_private.class_students enable row level security;
+alter table nh_private.class_parents enable row level security;
+create index if not exists nh_members_by_student on nh_private.class_students(student_id);
+create index if not exists nh_links_by_parent on nh_private.class_parents(parent_id);
+
 create table if not exists nh_private.sessions (
  token_hash bytea primary key, account_id uuid not null references nh_private.accounts on delete cascade,
  expires_at timestamptz not null
@@ -161,6 +176,7 @@ end $$;
 create or replace function public.nh_portal(p_token text,p_op text,p_data jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
 declare a accounts; c jsonb; prof jsonb; t jsonb; run attempts; idx integer; choice integer;
+ target_class uuid; target_account uuid; target_student uuid;
  q jsonb; fb jsonb; result jsonb; digest_key bytea:=sha256(convert_to(p_token,'UTF8'));
 begin
  select u.* into a from sessions s join accounts u on s.account_id=u.id where s.token_hash=digest_key and s.expires_at>now();
@@ -175,14 +191,33 @@ begin
     then raise exception 'Nhập tên lớp từ 1 đến 100 ký tự.'; end if;
    insert into tutor_classes(tutor_id,name) values(a.id,btrim(p_data->>'name'))
     on conflict(tutor_id,name) do nothing;
+  elsif p_op in ('add_student','link_parent') then
+   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id;
+   if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể chỉnh sửa lớp của mình.'; end if;
+   select id into target_account from accounts where username=lower(btrim(p_data->>'username'))
+    and role=case when p_op='add_student' then 'student' else 'parent' end;
+   if not found then raise exception 'Chưa tìm thấy tài khoản đúng vai trò. Hãy kiểm tra tên đăng nhập.'; end if;
+   if p_op='add_student' then
+    insert into class_students values(target_class,target_account) on conflict do nothing;
+   else
+    select student_id into target_student from class_students
+     where class_id=target_class and student_id=(p_data->>'student_id')::uuid;
+    if not found then raise exception 'Hãy chọn một học sinh trong lớp này.'; end if;
+    insert into class_parents values(target_class,target_student,target_account) on conflict do nothing;
+   end if;
   elsif p_op is distinct from 'dashboard' then
    raise sqlstate 'PT403' using message='Thao tác không dành cho tài khoản gia sư.';
   end if;
   return jsonb_build_object('role',a.role,'username',a.username,'classes',(
-   select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name) order by tc.created_at desc,tc.id),'[]')
+   select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'students',(
+    select coalesce(jsonb_agg(jsonb_build_object('id',st.id,'username',st.username,'parents',(
+     select coalesce(jsonb_agg(pa.username order by pa.username),'[]') from class_parents cp
+     join accounts pa on pa.id=cp.parent_id where cp.class_id=tc.id and cp.student_id=st.id
+    )) order by st.username),'[]') from class_students cs join accounts st on st.id=cs.student_id where cs.class_id=tc.id
+   )) order by tc.created_at desc,tc.id),'[]')
    from tutor_classes tc where tc.tutor_id=a.id));
  end if;
- if p_op='create_class' then raise sqlstate 'PT403' using message='Chỉ gia sư có thể tạo lớp.'; end if;
+ if p_op in ('create_class','add_student','link_parent') then raise sqlstate 'PT403' using message='Chỉ gia sư có thể tạo lớp.'; end if;
  select catalog into c from classroom where singleton;
  if p_op='dashboard' then
   select coalesce(jsonb_agg(jsonb_build_object('name',p->>'name','id',p->>'id','topics',(
@@ -191,7 +226,14 @@ begin
       where r.topic_id=v->>'id' and r.profile_id=p->>'id' order by r.started_at desc limit 1))),'[]')
      from jsonb_array_elements(c->'topics') v where (p->'assigned') ? (v->>'id')))),'[]') into result
     from jsonb_array_elements(c->'profiles') p where p->>'id'=any(a.profiles);
-  return jsonb_build_object('role',a.role,'username',a.username,'profiles',result);
+  return jsonb_build_object('role',a.role,'username',a.username,'profiles',result,'memberships',(
+   select coalesce(jsonb_agg(jsonb_build_object('class',tc.name,'student',st.username,'tutor',tu.username)
+    order by tc.name,st.username),'[]')
+   from class_students cs join tutor_classes tc on tc.id=cs.class_id
+   join accounts st on st.id=cs.student_id join accounts tu on tu.id=tc.tutor_id
+   where cs.student_id=a.id or exists(select 1 from class_parents cp
+    where cp.class_id=cs.class_id and cp.student_id=cs.student_id and cp.parent_id=a.id)
+  ));
  end if;
  if a.role<>'student' then raise sqlstate 'PT403' using message='Hồ sơ phụ huynh chỉ có quyền xem.'; end if;
  select value into prof from jsonb_array_elements(c->'profiles') where value->>'id'=a.profiles[1];
