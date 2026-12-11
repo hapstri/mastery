@@ -30,86 +30,7 @@ async function rpc(c,name,args){
  if(!response.ok||data?.error){const err=new Error(data?.error||data?.message||'Máy chủ chưa thể xử lý yêu cầu.');err.expired=data?.code==='PT401';throw err}
  return data
 }
-let ownerKey='',ownerData=null;
-function forgetOwner(){ownerKey='';ownerData=null}
-function cloudSettings(){
- return section('Lớp trực tuyến')+'<div class="panel"><p class="hint">Quản lý bài được giao và liên kết tài khoản gia đình.</p><div class="actions" style="margin-top:13px">'+button('Quản lý kết nối','cloud-admin','settings')+'<a class="btn" href="#lop">Đăng nhập lớp</a></div></div>'
-}
-function databasePage(){
- const title=head('Database');
- if(!ownerKey)return title+'<div class="panel">'+button('Kết nối lớp','cloud-admin','lock')+'</div>';
- const actions='<div class="actions">'+button('Làm mới','cloud-accounts','chart')+button('Đồng bộ danh mục','cloud-publish','upload')+'</div>';
- const accounts=ownerData.accounts;
- if(!accounts)return title+actions+'<p class="hint">Cần cập nhật cơ sở dữ liệu của lớp để quản lý liên kết.</p>';
- const names=new Map(ownerData.profiles.map(p=>[p.id,p.name]));
- const rows=accounts.map(a=>{
-  const links=a.profiles.map(id=>names.get(id)||'Hồ sơ đã gỡ');
-  return `<tr><td>${esc(a.username)}</td><td>${a.role==='student'?'Học sinh':'Phụ huynh'}</td><td>${esc(links.join(', ')||'Chờ liên kết')}</td><td>${button('Liên kết','cloud-link','users','',a.id)}</td></tr>`
- }).join('');
- return title+actions+'<p class="hint">Liên kết học sinh với hồ sơ học. Với phụ huynh, chọn các hồ sơ con được phép xem.</p>'+(rows?'<div class="tablewrap"><table><thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Hồ sơ liên kết</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>Chưa có tài khoản đăng ký.</p>')
-}
-function linkAccount(id){
- const account=ownerData.accounts.find(a=>a.id===id);
- if(!account)return;
- const student=account.role==='student';
- const options=ownerData.profiles.map(p=>`<label class="check"><input name="profile" type="${student?'radio':'checkbox'}" value="${esc(p.id)}" ${account.profiles.includes(p.id)?'checked':''}>${esc(p.name)}</label>`).join('');
- dialog('Liên kết · '+account.username,`<form id="linkAccount"><p>${student?'Chọn hồ sơ học sinh của lớp.':'Chọn các hồ sơ con mà phụ huynh được xem.'}</p>${student?'<label class="check"><input name="profile" type="radio" value="" '+(!account.profiles.length?'checked':'')+'>Chưa liên kết</label>':''}${options||'<p class="hint">Tạo hồ sơ học và đồng bộ danh mục để có hồ sơ liên kết.</p>'}${errBox}<div class="dialogend"><button class="btn primary">Lưu liên kết</button></div></form>`);
- const form=$('#linkAccount');
- form.onsubmit=async e=>{e.preventDefault();await submitting(form,async()=>{
-  const profiles=new FormData(form).getAll('profile').filter(Boolean);
-  const result=await ownerCall('link',{id,profiles});
-  if(result){ownerData=result;close();render();toast('Đã lưu liên kết.')}
- })}
-}
-function ownerView(){
- if(route().name==='database'){close();render()}else adminDialog()
-}
-
-function adminDialog(){
- if(!unlocked)return;
- const c=savedConfig();
- if(!ownerKey||!ownerData){
- dialog('Kết nối lớp trực tuyến','<form id="cloudPair"><label class="field">Khóa ghép nối riêng<input type="password" name="owner" autocomplete="off" required></label>'+errBox+'<div class="dialogend"><button class="btn primary">Kết nối</button></div></form>');
- const f=$('#cloudPair');
- f.onsubmit=async e=>{e.preventDefault();await submitting(f,async()=>{
-  const config=c,secret=f.owner.value.trim();
-  const data=await rpc(config,'owner',{p_key:secret,p_op:'status'});
-  if(!unlocked||!f.isConnected||!dia.open)return;
-  localStorage.setItem(cfgSlot,JSON.stringify(config));ownerData=data;ownerKey=secret;ownerView()
- })};return
- }
- const profiles=ownerData.profiles;
- dialog('Quản lý lớp','<div class="actions">'+button('Đồng bộ danh mục','cloud-publish','upload')+button('Database','nav','users','','database')+button('Làm mới tiến độ','cloud-refresh','chart')+button('Ngắt ghép nối','cloud-unpair','lock')+'</div><h3>Lượt làm gần đây</h3>'+(ownerData.progress.length?'<div class="listbox">'+ownerData.progress.map(a=>'<div class="listitem"><div><strong>'+esc(a.title)+'</strong><div class="hint">'+esc(profiles.find(p=>p.id===a.profile)?.name||'Hồ sơ đã gỡ')+'</div></div>'+esc(progressText(a))+'</div>').join('')+'</div>':'<p class="hint">Chưa có lượt làm trực tuyến.</p>'));
-}
-async function submitting(form,fn){
- const submit=form.querySelector('button:not([type]),button[type=submit]');if(submit.disabled)return;
- submit.disabled=true;$('#formError').textContent='';
- try{await fn()}catch(e){errorMsg(e)}finally{submit.disabled=false}
-}
-async function ownerCall(op,data={}){
- const key=ownerKey;if(!key||!unlocked)throw Error('Hãy mở lại kết nối gia sư.');
- const r=await rpc(savedConfig(),'owner',{p_key:key,p_op:op,p_data:data});return key===ownerKey&&unlocked?r:null
-}
-function exportCatalog(){
- const profiles=state.profiles.filter(p=>p.id!=='self');
- const topics=state.topics.filter(t=>t.published&&profiles.some(p=>p.assigned.includes(t.id)));
- return {profiles:profiles.map(p=>({...p,assigned:p.assigned.filter(id=>topics.some(t=>t.id===id))})),topics:topics.map(t=>({id:t.id,title:t.title,subject:t.subject,questions:t.questions}))}
-}
 function progressText(a){return !a?'Chưa làm':a.done?'Hoàn thành · '+a.score+'/10':'Đang làm · '+a.answered+'/'+a.total}
-async function cloudAction(action,id){
- if(action==='cloud-admin'){gate(adminDialog);return}
- if(!unlocked||!ownerKey)return;
- if(action==='cloud-link'){linkAccount(id);return}
- if(action==='cloud-accounts'){const result=await ownerCall('status');if(result){ownerData=result;render()}return}
- if(action==='cloud-unpair'){forgetOwner();adminDialog()}
- if(action==='cloud-refresh'){const r=await ownerCall('status');if(r&&dia.open){ownerData=r;adminDialog()}}
- if(action==='cloud-publish'){
- const catalog=exportCatalog(),revision=ownerData.revision;
- confirmAction('Đồng bộ danh mục lớp?', 'Thay danh mục trực tuyến bằng '+catalog.profiles.length+' hồ sơ học sinh và '+catalog.topics.length+' chuyên đề đang giao trên thiết bị này. Lịch sử làm bài trực tuyến được giữ lại.','Đồng bộ',async()=>{
-  const btn=$('#confirm');btn.disabled=true;
-  try{const r=await ownerCall('publish',{catalog,revision});if(r&&dia.open){ownerData=r;ownerView();toast('Đã đồng bộ danh mục lớp.')}}catch(ex){errorMsg(ex)}finally{btn.disabled=false}
- })}
-}
 const classRoute=()=>/^#lop(?:\?|$)/.test(location.hash);
 let portal=null;
 function portalConfig(){
@@ -284,7 +205,6 @@ function portalPage(){
  }
  inner+='<p class="hint" style="margin-top:12px">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
  }else inner='<p>Đang tải lớp học…</p><button class="btn" data-online="dash">Tải lại</button>';
- $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'')+'</div></main>';
  const tutor=v.dashboard?.role==='tutor';
  if(tutor||v.dashboard?.role==='student'){
   const sections=tutor?tutorSections:studentSections;
@@ -294,7 +214,7 @@ function portalPage(){
   const nav=Object.entries(sections).map(([id,label])=>`<button class="nav ${id===section?'active':''}" data-online="${action}" data-id="${id}" ${id===section?'aria-current="page"':''}>${ic(icons[id])}${label}</button>`).join('');
   $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${modeHeader(true,'data-online="'+action+'" data-id="overview"')}<div class="navgroup">${space.toUpperCase()}</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>${tutor?'Gia sư':'Học sinh'}</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>${space} / ${esc(sections[section])}</div></header><main id="main" class="${tutor?'tutor-main':''}">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
   paint()
- }
+ }else $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'')+'</div></main>';
  if(v.busy)document.querySelectorAll('[data-online], [data-roster] input, [data-roster] select, [data-roster] button').forEach(b=>b.disabled=true);
  for(const form of document.querySelectorAll('[data-roster]')){
   form.onsubmit=e=>{

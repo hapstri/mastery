@@ -82,14 +82,9 @@ alter table nh_private.accounts enable row level security;
 alter table nh_private.sessions enable row level security;
 alter table nh_private.attempts enable row level security;
 
--- Only project owner can rotate the pairing secret. Never embed it in a shared URL.
-create or replace function nh_private.rotate_owner_key() returns text
-language plpgsql set search_path = pg_catalog,nh_private as $$
-declare k text:=encode(extensions.gen_random_bytes(32),'hex');
-begin
- update classroom set owner_hash=sha256(convert_to(k,'UTF8')) where singleton;
- return k;
-end $$;
+-- Retire key-based administration when upgrading an existing project.
+drop function if exists public.nh_owner(text,text,jsonb);
+drop function if exists nh_private.rotate_owner_key();
 
 create or replace function nh_private.summary(a nh_private.attempts) returns jsonb
 language sql stable set search_path=pg_catalog as $$
@@ -97,61 +92,6 @@ language sql stable set search_path=pg_catalog as $$
    'answered',cardinality(a.answers),'total',jsonb_array_length(a.questions),'done',a.complete,
    'score',case when a.complete then round(a.correct*10.0/jsonb_array_length(a.questions),1) end,'updated',a.updated_at)
 $$;
-
-create or replace function public.nh_owner(p_key text,p_op text,p_data jsonb default '{}') returns jsonb
-language plpgsql security definer set search_path=pg_catalog,nh_private as $$
-declare c classroom; catalog_in jsonb; entry jsonb; linked text[]; username_in text; role_in text; password_in text;
-begin
- select * into c from classroom where singleton;
- if p_key is null or c.owner_hash is null or sha256(convert_to(p_key,'UTF8'))<>c.owner_hash then
-  raise sqlstate 'PT403' using message='Khóa quản lý chưa đúng.'; end if;
- if p_op='publish' then
-  catalog_in:=p_data->'catalog';
-  if jsonb_typeof(catalog_in->'topics') is distinct from 'array' or jsonb_typeof(catalog_in->'profiles') is distinct from 'array'
-  then raise exception 'Danh mục không hợp lệ.'; end if;
-  for entry in select value from jsonb_array_elements(catalog_in->'topics') loop
-   if coalesce(entry->>'id','') !~ '^[a-zA-Z0-9_-]{1,90}$' or coalesce(length(entry->>'title'),0)=0
-    or jsonb_typeof(entry->'questions') is distinct from 'array' or jsonb_array_length(entry->'questions')<1
-    then raise exception 'Chuyên đề không hợp lệ.'; end if;
-   if exists(select 1 from jsonb_array_elements(entry->'questions') q where
-      jsonb_typeof(q->'text') is distinct from 'string' or jsonb_typeof(q->'options') is distinct from 'array'
-      or jsonb_array_length(q->'options')<>4 or coalesce(q->>'answer','') !~ '^[0-3]$')
-    then raise exception 'Câu hỏi không hợp lệ.'; end if;
-  end loop;
-  for entry in select value from jsonb_array_elements(catalog_in->'profiles') loop
-   if coalesce(entry->>'id','') !~ '^[a-zA-Z0-9_-]{1,90}$' or entry->>'id'='self' or coalesce(length(entry->>'name'),0)=0
-    or jsonb_typeof(entry->'assigned') is distinct from 'array' then raise exception 'Hồ sơ không hợp lệ.'; end if;
-  end loop;
-  update classroom set catalog=catalog_in,revision=revision+1 where singleton and revision=(p_data->>'revision')::bigint;
-  if not found then raise exception 'Danh mục đã đổi. Kết nối lại trước khi xuất bản.'; end if;
- elsif p_op='link' then
-  perform pg_advisory_xact_lock(4432001);
-  select role into strict role_in from accounts where role<>'tutor' and id=(p_data->>'id')::uuid for update;
-  if jsonb_typeof(p_data->'profiles') is distinct from 'array' then raise exception 'Thiếu danh sách hồ sơ.'; end if;
-  select array(select distinct jsonb_array_elements_text(p_data->'profiles')) into linked;
-  if (role_in='student' and cardinality(linked)>1) or exists(
-   select 1 from unnest(linked) l where not exists(select 1 from jsonb_array_elements(c.catalog->'profiles') p where p->>'id'=l)
-  ) then raise exception 'Hồ sơ liên kết không hợp lệ.'; end if;
-  if role_in='student' and exists(select 1 from accounts where role='student' and id<>(p_data->>'id')::uuid and profiles && linked)
-   then raise exception 'Hồ sơ đã liên kết với một tài khoản học sinh khác.'; end if;
-  update accounts set profiles=linked where id=(p_data->>'id')::uuid;
-  delete from sessions where account_id=(p_data->>'id')::uuid;
- elsif p_op='create' then
-  username_in:=lower(btrim(p_data->>'username')); role_in:=p_data->>'role'; password_in:=p_data->>'password';
-  select array(select distinct jsonb_array_elements_text(p_data->'profiles')) into linked;
-  if coalesce(username_in,'') !~ '^[a-z0-9_.-]{3,48}$' or role_in is null or role_in not in ('student','parent')
-    or password_in is null or length(password_in)<8 or octet_length(password_in)>72 or cardinality(linked)=0
-    or (role_in='student' and cardinality(linked)<>1)
-    or exists(select 1 from unnest(linked) l where not exists(select 1 from jsonb_array_elements(c.catalog->'profiles') p where p->>'id'=l))
-  then raise exception 'Kiểm tra tên đăng nhập, mật khẩu và hồ sơ liên kết.'; end if;
-  insert into accounts(username,passhash,role,profiles) values(username_in,extensions.crypt(password_in,extensions.gen_salt('bf',10)),role_in,linked);
- elsif p_op is distinct from 'status' then raise exception 'Thao tác không hợp lệ.'; end if;
- select * into c from classroom where singleton;
- return jsonb_build_object('revision',c.revision,'accounts',(select coalesce(jsonb_agg(jsonb_build_object(
-  'id',a.id,'username',a.username,'role',a.role,'profiles',a.profiles) order by a.username),'[]') from accounts a where a.role<>'tutor'),'profiles',(select coalesce(jsonb_agg(jsonb_build_object('id',p->>'id','name',p->>'name')),'[]') from jsonb_array_elements(c.catalog->'profiles') p),
- 'progress',(select coalesce(jsonb_agg(nh_private.summary(a) order by a.updated_at desc),'[]') from (select * from attempts where profile_id not like 'account:%' order by updated_at desc limit 100) a));
-exception when unique_violation then raise exception 'Tên đăng nhập đã được sử dụng.';
-end $$;
 
 create or replace function public.nh_register(p_username text,p_password text,p_role text) returns jsonb
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
@@ -379,7 +319,7 @@ begin
 end $$;
 
 revoke all on all functions in schema nh_private from public, anon, authenticated;
-revoke all on function public.nh_owner(text,text,jsonb),public.nh_login(text,text,text),public.nh_portal(text,text,jsonb) from public, authenticated, anon;
-grant execute on function public.nh_owner(text,text,jsonb),public.nh_login(text,text,text),public.nh_portal(text,text,jsonb) to anon;
+revoke all on function public.nh_login(text,text,text),public.nh_portal(text,text,jsonb) from public, authenticated, anon;
+grant execute on function public.nh_login(text,text,text),public.nh_portal(text,text,jsonb) to anon;
 notify pgrst, 'reload schema';
 commit;

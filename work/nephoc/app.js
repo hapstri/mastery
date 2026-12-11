@@ -4,8 +4,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'
 const masteryMark='<span class="mastery-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 const $=s=>document.querySelector(s);
 const dia=$('#dialog'),uid=()=>crypto.randomUUID();
-const labels={database:'Database',home:'Tổng quan',topics:'Chuyên đề của tôi',errors:'Sổ lỗi sai',bank:'Kho chuyên đề',profiles:'Hồ sơ học',stats:'Theo dõi tiến độ',settings:'Dữ liệu cá nhân',quiz:'Làm bài'};
-const tutorPages=['database','bank','profiles','stats'];
+const labels={home:'Tổng quan',topics:'Chuyên đề của tôi',errors:'Sổ lỗi sai',bank:'Kho chuyên đề',profiles:'Hồ sơ học',stats:'Theo dõi tiến độ',settings:'Dữ liệu cá nhân',quiz:'Làm bài'};
+const tutorPages=['bank','profiles','stats'];
 let pid='self',unlocked=false,filter='Tất cả',selected=null,feedback=null,quizStep='',toastTimer=null;
 try{pid=sessionStorage.getItem('nephoc-profile')||'self'}catch{}
 function toast(s){$('#notice').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#notice').textContent='',4500)}
@@ -75,20 +75,19 @@ function statsPage(){
  return head(labels.stats)+section('Tiến độ theo chuyên đề')+'<div class="tablewrap"><table><thead><tr><th>Hồ sơ</th>'+state.topics.map(t=>'<th>'+esc(t.title)+'</th>').join('')+'</tr></thead><tbody>'+state.profiles.map(p=>'<tr><th>'+esc(p.name)+'</th>'+state.topics.map(t=>{const a=state.attempts.filter(a=>a.tid===t.id&&a.pid===p.id&&a.kind==='full').at(-1);return '<td>'+(a?badge(a):!t.published?'Đã ẩn':p.id!=='self'&&!p.assigned.includes(t.id)?'Chưa giao':badge(null))+'</td>'}).join('')+'</tr>').join('')+'</tbody></table></div>'+section('Câu có tỷ lệ sai cao')+(ranked.length?'<div class="tablewrap"><table><thead><tr><th>Câu hỏi</th><th>Chuyên đề</th><th>Lượt sai / trả lời</th><th>Tỷ lệ sai</th></tr></thead><tbody>'+ranked.map(r=>'<tr><td>'+esc(r.text)+'</td><td>'+esc(r.title)+'</td><td>'+r.bad+' / '+r.n+'</td><td>'+Math.round(100*r.bad/r.n)+'%</td></tr>').join('')+'</tbody></table></div>':empty('Chưa ghi nhận câu trả lời sai','Thống kê được tính từ các lượt làm bài chính thức.','chart'))
 }
 function settings(){
- return head(labels.settings)+cloudSettings()+'<div style="margin-top:16px" class="panel"><h2>Sao lưu trên thiết bị</h2><p class="hint" style="margin:10px 0 16px">Chuyên đề, hồ sơ và lịch sử làm bài được lưu trong trình duyệt này. Xuất bản sao JSON để giữ dữ liệu khi đổi trình duyệt hoặc thiết bị.</p><div class="actions">'+button('Xuất bản sao','backup','download')+button('Khôi phục từ tệp','restore','upload')+'</div></div>'+section('Ứng dụng ngoại tuyến')+'<div class="panel"><p class="hint" style="margin-bottom:12px">Tải ứng dụng về máy, mở bằng trình duyệt và dùng lại cùng một tệp cho các buổi học sau. Bạn có thể khôi phục bản sao để mang theo tiến độ.</p><a class="btn" href="'+esc(location.pathname.endsWith('/')?location.pathname+'index.html':location.pathname)+'" download="mastery.html">'+ic('download')+' Tải ứng dụng HTML</a></div>'
+ return head(labels.settings)+'<div style="margin-top:16px" class="panel"><h2>Sao lưu trên thiết bị</h2><p class="hint" style="margin:10px 0 16px">Chuyên đề, hồ sơ và lịch sử làm bài được lưu trong trình duyệt này. Xuất bản sao JSON để giữ dữ liệu khi đổi trình duyệt hoặc thiết bị.</p><div class="actions">'+button('Xuất bản sao','backup','download')+button('Khôi phục từ tệp','restore','upload')+'</div></div>'+section('Ứng dụng ngoại tuyến')+'<div class="panel"><p class="hint" style="margin-bottom:12px">Tải ứng dụng về máy, mở bằng trình duyệt và dùng lại cùng một tệp cho các buổi học sau. Bạn có thể khôi phục bản sao để mang theo tiến độ.</p><a class="btn" href="'+esc(location.pathname.endsWith('/')?location.pathname+'index.html':location.pathname)+'" download="mastery.html">'+ic('download')+' Tải ứng dụng HTML</a></div>'
 }
 function profileInitials(){return profile().name.trim().split(/\s+/).slice(-2).map(x=>x[0]).join('').toUpperCase()}
 function render(){
  if(classRoute()){portalPage();return}
  portal=null;
- if(!unlocked)forgetOwner();
  if(!state)return;
  if(!state.profiles.some(p=>p.id===pid))pid='self';
  const r=route(),locked=tutorPages.includes(r.name)&&!unlocked;
  const nav=(id,icon)=>'<button class="nav '+(r.name===id?'active':'')+'" data-a="nav" data-id="'+id+'" '+(r.name===id?'aria-current="page"':'')+'>'+ic(icon)+labels[id]+'</button>';
- const pages={database:databasePage,home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
+ const pages={home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
  const body=locked?head(labels[r.name])+gatePanel():pages[r.name]();
- $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside>'+modeHeader(false,'data-a="nav" data-id="home"')+'<div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('database','layers')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
+ $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside>'+modeHeader(false,'data-a="nav" data-id="home"')+'<div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
  document.title=labels[r.name]+' · Mastery';paint()
 }
 function modeHeader(online, brandAction=''){
@@ -240,7 +239,6 @@ document.addEventListener('click',async e=>{
  if(action==='close'){close();return}
  const id=el.dataset.id,topic=available().find(t=>t.id===id),a=currentAttempt(route().id);
  try{
- if(action.startsWith('cloud-')){await cloudAction(action,id);return}
  switch(action){
  case 'menu':document.body.classList.toggle('menuopen');break;
  case 'nav':close();filter='Tất cả';go(id);break;
@@ -265,5 +263,5 @@ document.addEventListener('click',async e=>{
  }
  }catch(ex){errorMsg(ex)}
 });
-window.addEventListener('hashchange',()=>{close();if(classRoute()){unlocked=false;forgetOwner()}render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{close();if(classRoute())unlocked=false;render();window.scrollTo(0,0)});
 openStore().then(()=>{render();if(channel)channel.onmessage=()=>refresh().catch(e=>toast(e.message));document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(e=>toast(e.message))})}).catch(()=>{if(classRoute()){portalPage();return}$('#app').innerHTML='<main><h1>Không thể mở kho dữ liệu</h1><p>Hãy cho phép trình duyệt lưu dữ liệu trên thiết bị rồi tải lại ứng dụng.</p></main>'});
