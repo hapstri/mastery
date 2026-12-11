@@ -195,12 +195,36 @@ function storeGuest(v,run){
 function guestCall(v,op,data){
  return rpc(v.c,'guest',{p_op:op,p_link:v.guest,p_secret:v.secret,p_data:data})
 }
+function guestQuestionIndex(v){
+ if(!v.run||v.run.done||bench?.run.id!==v.run.id||bench.d.sealed)return '';
+ const {responses,index}=bench.d;
+ const buttons=v.run.items.map((q,i)=>{
+  const r=responses[q.q_id],answered=Number.isInteger(r?.choice);
+  const status=r?.unsure?'Phân vân':answered?'Đã trả lời':'Chưa trả lời';
+  return `<button type="button" data-question="${i}" class="guest-number ${answered?'answered':''}" aria-label="Câu ${i+1}, ${status}" aria-current="${i===index?'step':'false'}" title="${status}">${i+1}${r?.unsure?' ⚑':''}</button>`
+ }).join('');
+ return `<nav class="guest-index" aria-label="Mục lục câu"><h2>Mục lục câu</h2><div>${buttons}</div></nav>`
+}
 function guestPage(v){
  document.title='Benchmark · Mastery';
  let body='';
  if(v.run)body=benchmarkPage(v.run);
  else if(v.secret)body=`<h1>Làm Benchmark</h1><form id="guestStart"><label class="field">Họ và tên<input name="student" required maxlength="100" autocomplete="name" value="${esc(v.name)}"></label><button class="btn primary" ${v.busy?'disabled':''}>Bắt đầu làm bài</button></form>`;
- $('#app').innerHTML=`<main id="main" class="classroom"><div class="panel">${body}<p class="err" role="alert">${esc(v.message)}</p></div></main>`;
+ const index=guestQuestionIndex(v);
+ $('#app').innerHTML=`<div class="guest-shell"><header class="guest-header"><strong>${masteryMark} Mastery</strong>
+  ${v.name?`<span class="guest-name">${esc(v.name)}</span>`:''}
+  <label>Giao diện <select id="guestTheme"><option value="light">Sáng</option><option value="dark">Tối</option></select></label>
+  ${document.fullscreenEnabled?'<button class="btn" id="guestFull">Toàn màn hình</button>':''}</header>
+  <main id="main" class="guest-main ${index?'taking':''}"><div class="guest-content">${body}<p class="err" role="alert">${esc(v.message)}</p></div>${index}</main></div>`;
+ const theme=$('#guestTheme');theme.value=appearance.theme;
+ theme.onchange=()=>{
+  appearance.theme=theme.value;applyAppearance();localStorage.setItem(appearanceKey,JSON.stringify(appearance));
+  $('.guest-shell .bench-viewer')?.classList.toggle('dark',theme.value==='dark')
+ };
+ const full=$('#guestFull');
+ if(full)full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){toast(e.message)}};
+ const nav=$('.guest-index');
+ if(nav)nav.onclick=e=>{const item=e.target.closest('[data-question]');if(item){benchmarkInput('index',Number(item.dataset.question));$('#benchPrompt')?.focus()}};
  restoreBenchmarkScroll();
  const form=$('#guestStart');
  if(form)form.onsubmit=e=>{

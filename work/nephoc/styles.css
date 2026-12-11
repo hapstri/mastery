@@ -100,3 +100,26 @@ dialog{width:min(620px,calc(100% - 24px));max-height:90dvh;border:1px solid var(
  .stack.has-reading.tab-question #benchPassage,.stack.has-reading.tab-passage :is(#benchPrompt,.bench-answers){display:none}
  .stack.has-reading.tab-question #benchPrompt{border:0;max-height:58vh}
 }
+
+.guest-shell{min-height:100vh;min-height:100dvh;background:var(--paper)}
+.guest-header{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.3rem;padding:.8rem clamp(1rem,3vw,3rem);border-bottom:1px solid var(--line);background:var(--panel)}
+.guest-header strong{display:inline-flex;align-items:center;gap:.55rem;font-size:1.35rem;margin-right:auto}
+.guest-name{overflow-wrap:anywhere}
+.guest-header label{display:flex;align-items:center;gap:.5rem}
+.guest-header select{width:auto}
+main.guest-main{max-width:none;margin:0;padding:clamp(1rem,3vw,3rem)}
+.guest-main.taking{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,230px);gap:clamp(1rem,3vw,3rem);align-items:start}
+.guest-content{min-width:0}
+.guest-content #guestStart{max-width:32rem}
+.guest-shell .bench-settings{display:none}
+.guest-index{border:1px solid var(--line);background:var(--panel);padding:1rem;position:sticky;top:1rem;max-height:75vh;overflow:auto}
+.guest-index h2{font-size:1rem;margin:0 0 .8rem}
+.guest-index div{display:grid;grid-template-columns:repeat(auto-fit,minmax(38px,1fr));gap:.35rem}
+.guest-number{padding:.5rem .15rem;background:var(--paper);color:inherit;border:1px solid var(--line);cursor:pointer}
+.guest-number.answered{background:var(--ink);color:var(--paper)}
+.guest-number[aria-current=step]{outline:2px solid var(--accent);outline-offset:0}
+@media(max-width:800px){
+ .guest-main.taking{display:flex;flex-direction:column}
+ .guest-index,.guest-content{width:100%}
+ .guest-index{position:static;order:-1;max-height:9rem}
+}

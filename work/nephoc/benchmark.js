@@ -73,10 +73,10 @@ function benchmarkPage(run){
  if(d.sealed)return '<section data-bench-run="'+esc(run.id)+'"><h2>Đã chốt bài</h2><p>Đang chờ gửi bài để nhận điểm.</p><button class="btn" data-bench="retry">Gửi lại</button></section>';
  const btn=(action,label)=>'<button type="button" class="btn" data-bench="'+action+'">'+label+'</button>';
  const passage=esc(q.passage||'').replace(/&lt;u&gt;/gi,'<u>').replace(/&lt;\/u&gt;/gi,'</u>');
- const narrow=matchMedia('(max-width:720px)').matches;
- const layout=localStorage.getItem('mastery-reader-layout')||(narrow?'stack':'columns');
- const theme=localStorage.getItem('mastery-reader-theme')||document.documentElement.dataset.theme;
- const columns=layout==='columns',dark=theme==='dark';
+ const readingText=[q.passage||'',q.text,...q.options].join('\n');
+ const columns=readingText.length<=500 && readingText.split('\n').length<=10;
+ const theme=b.v?.guest?appearance.theme:localStorage.getItem('mastery-reader-theme')||appearance.theme;
+ const dark=theme==='dark';
  const arrow=(action,label,icon,disabled)=>`<button class="btn bench-arrow" type="button" data-bench="${action}" aria-label="${label}" title="${label}" ${disabled?'disabled':''}>${ic(icon)}</button>`;
  const choices=q.options.map((option,i)=>`<button class="option ${r.choice===i?'chosen':''}" data-bench="choice" data-choice="${i}" aria-pressed="${r.choice===i}">${esc(/^[A-D][.)]\s/.test(option)?option:'ABCD'[i]+'. '+option)}</button>`).join('');
  return `<section data-bench-run="${esc(run.id)}">
@@ -86,7 +86,6 @@ function benchmarkPage(run){
     <select id="benchIndex" aria-label="Chọn câu">${run.items.map((_,i)=>`<option value="${i}" ${i===d.index?'selected':''}>Câu ${i+1} / ${run.total}</option>`).join('')}</select>
     ${arrow('next','Câu sau','arrow',d.index===run.total-1)}</div>
    <div class="bench-settings">
-    <label>Bố cục <select id="benchLayout"><option value="stack" ${columns?'':'selected'}>Xếp dọc</option><option value="columns" ${columns?'selected':''}>Hai cột</option></select></label>
     <label>Khung đề <select id="benchTheme"><option value="light" ${dark?'':'selected'}>Sáng</option><option value="dark" ${dark?'selected':''}>Tối</option></select></label>
    </div>
   </div>
@@ -164,8 +163,8 @@ document.addEventListener('click',e=>{
  benchmarkInput(button.dataset.bench,Number(button.dataset.choice))
 });
 document.addEventListener('change',e=>{
- if(e.target.id==='benchLayout'||e.target.id==='benchTheme'){
-  localStorage.setItem(e.target.id==='benchLayout'?'mastery-reader-layout':'mastery-reader-theme',e.target.value);
+ if(e.target.id==='benchTheme'){
+  localStorage.setItem('mastery-reader-theme',e.target.value);
   const id=e.target.id;redrawBenchmark();document.getElementById(id)?.focus();return
  }
  if(e.target.id==='benchIndex')benchmarkInput('index',Number(e.target.value));
