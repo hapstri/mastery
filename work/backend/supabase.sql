@@ -95,6 +95,10 @@ create table if not exists nh_private.benchmark_submissions (
 alter table nh_private.benchmark_submissions enable row level security;
 revoke all on nh_private.benchmark_submissions from public, anon, authenticated;
 
+alter table nh_private.class_exams add column if not exists guest_link uuid;
+create unique index if not exists nh_exam_guest_link on nh_private.class_exams(guest_link) where guest_link is not null;
+alter table nh_private.attempts add column if not exists guest_name text;
+
 create or replace function nh_private.benchmark_report(run nh_private.attempts, payload jsonb, student text)
 returns jsonb language sql set search_path=pg_catalog as $$
  with rows as (
@@ -134,6 +138,54 @@ language sql stable set search_path=pg_catalog as $$
    'answered',cardinality(a.answers),'total',jsonb_array_length(a.questions),'done',a.complete,
    'score',case when a.complete then round(a.correct*10.0/jsonb_array_length(a.questions),case when a.benchmark is null then 1 else 2 end) end,'updated',a.updated_at,'benchmark',a.benchmark is not null,'correct',case when a.complete then a.correct end)
 $$;
+
+create or replace function nh_private.benchmark_runner(run nh_private.attempts) returns jsonb
+language sql stable set search_path=pg_catalog,nh_private as $$
+ select nh_private.summary(run)||jsonb_build_object('started',run.started_at,'duration',run.benchmark->'duration_seconds',
+   'items',(select jsonb_agg(jsonb_build_object('q_id',x->>'q_id','cluster_id',x->>'cluster_id','passage',x->>'passage',
+   'text',x->>'text','options',x->'options') order by n) from jsonb_array_elements(run.questions) with ordinality as t(x,n)))
+$$;
+
+create or replace function nh_private.finish_benchmark(run nh_private.attempts,p_data jsonb,student text) returns jsonb
+language plpgsql set search_path=pg_catalog,nh_private as $$
+declare result jsonb;
+begin
+   if not run.complete then
+    result:=nh_private.benchmark_report(run,p_data,student);
+    insert into benchmark_submissions values(run.id,result);
+    update attempts set complete=true,correct=split_part(result->'overview'->>'correct','/',1)::int,
+      updated_at=now() where id=run.id returning * into run;
+   end if;
+   return nh_private.summary(run);
+end $$;
+
+create or replace function public.nh_guest(p_op text,p_link uuid,p_secret uuid,p_data jsonb) returns jsonb
+language plpgsql security definer set search_path=pg_catalog,nh_private as $$
+declare exam class_exams; run attempts; learner text; student text;
+begin
+ if p_secret is null then raise exception 'Phiên khách không hợp lệ.'; end if;
+ learner:='guest:'||encode(sha256(convert_to(p_secret::text,'UTF8')),'hex');
+ if p_op='submit' then
+  select * into run from attempts where id=(p_data->>'id')::uuid and profile_id=learner and guest_name is not null for update;
+  if not found then raise exception 'Lượt làm không khả dụng.'; end if;
+  return nh_private.finish_benchmark(run,p_data,run.guest_name);
+ end if;
+ if p_op is distinct from 'start' then raise exception 'Thao tác không hợp lệ.'; end if;
+ select * into exam from class_exams where guest_link=p_link and benchmark is not null for share;
+ if not found then raise exception 'Link đã đóng hoặc không hợp lệ.'; end if;
+ student:=btrim(p_data->>'name');
+ if coalesce(length(student),0) not between 1 and 100 then raise exception 'Nhập họ tên từ 1 đến 100 ký tự.'; end if;
+ perform pg_advisory_xact_lock(hashtext(learner),hashtext(exam.id::text));
+ select * into run from attempts where profile_id=learner and topic_id='exam:'||exam.id;
+ if not found then
+  insert into attempts(profile_id,topic_id,title,questions,benchmark,guest_name)
+   values(learner,'exam:'||exam.id,exam.title,exam.questions,exam.benchmark,student) returning * into run;
+ end if;
+ if run.complete then return nh_private.summary(run); end if;
+ return nh_private.benchmark_runner(run);
+end $$;
+revoke all on function public.nh_guest(text,uuid,uuid,jsonb) from public,authenticated,anon;
+grant execute on function public.nh_guest(text,uuid,uuid,jsonb) to anon;
 
 create or replace function public.nh_register(p_username text,p_password text,p_role text) returns jsonb
 language plpgsql security definer set search_path=pg_catalog,nh_private as $$
@@ -183,7 +235,13 @@ begin
  update sessions set expires_at=now()+interval '30 days'
  where token_hash=digest_key and expires_at<now()+interval '29 days' and expires_at>now();
  if a.role='tutor' then
-  if p_op='benchmark_report' then
+  if p_op in ('share_benchmark','close_guest_link') then
+   update class_exams e set guest_link=case when p_op='share_benchmark' then coalesce(e.guest_link,gen_random_uuid()) end
+    from tutor_classes tc where e.class_id=tc.id and tc.tutor_id=a.id and e.id=(p_data->>'exam_id')::uuid and e.benchmark is not null
+    returning e.guest_link into exam_key;
+   if not found then raise exception 'Đề Benchmark không thuộc lớp của bạn.'; end if;
+   return jsonb_build_object('link',exam_key);
+  elsif p_op='benchmark_report' then
    select b.report into result from benchmark_submissions b join attempts r on r.id=b.attempt_id
     join class_exams e on r.topic_id='exam:'||e.id join tutor_classes tc on tc.id=e.class_id
     where b.attempt_id=(p_data->>'id')::uuid and tc.tutor_id=a.id;
@@ -288,6 +346,9 @@ begin
   return jsonb_build_object('role',a.role,'username',a.username,'classes',(
    select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'exams',(
     select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,'count',jsonb_array_length(e.questions),
+     'benchmark',e.benchmark is not null,'guest_open',e.guest_link is not null,
+     'guests',(select coalesce(jsonb_agg(jsonb_build_object('name',r.guest_name,'progress',nh_private.summary(r)) order by r.updated_at desc),'[]')
+       from attempts r where r.topic_id='exam:'||e.id and r.guest_name is not null and r.complete),
      'results',(select coalesce(jsonb_agg(jsonb_build_object('student',u.username,'student_id',u.id,'progress',
        (select nh_private.summary(r) from attempts r where r.topic_id='exam:'||e.id and r.profile_id='account:'||u.id order by started_at desc limit 1),
        'reports',(select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'at',r.updated_at) order by r.updated_at desc),'[]')
@@ -364,13 +425,7 @@ begin
    then raise sqlstate 'PT403' using message='Lượt làm bài không khả dụng.'; end if;
   if run.benchmark is not null then
    if p_op<>'benchmark_submit' then raise exception 'Hãy nộp bài Benchmark.'; end if;
-   if not run.complete then
-    result:=nh_private.benchmark_report(run,p_data,a.username);
-    insert into benchmark_submissions values(run.id,result);
-    update attempts set complete=true,correct=split_part(result->'overview'->>'correct','/',1)::int,
-      updated_at=now() where id=run.id returning * into run;
-   end if;
-   return nh_private.summary(run);
+   return nh_private.finish_benchmark(run,p_data,a.username);
   elsif p_op='benchmark_submit' then raise exception 'Đây là bài luyện tập.'; end if;
   idx:=(p_data->>'index')::integer; choice:=(p_data->>'choice')::integer;
   if choice is null or choice not between 0 and 3 or idx is null or idx<0 or idx>=jsonb_array_length(run.questions) or idx>cardinality(run.answers)
@@ -383,9 +438,7 @@ begin
   fb:=jsonb_build_object('index',idx,'choice',run.answers[idx+1],'answer',(q->>'answer')::int,'explanation',q->>'explanation','options',q->'options');
  else raise exception 'Thao tác không hợp lệ.'; end if;
  if run.benchmark is not null then
-  return nh_private.summary(run)||jsonb_build_object('started',run.started_at,'duration',run.benchmark->'duration_seconds',
-   'items',(select jsonb_agg(jsonb_build_object('q_id',x->>'q_id','cluster_id',x->>'cluster_id','passage',x->>'passage',
-   'text',x->>'text','options',x->'options') order by n) from jsonb_array_elements(run.questions) with ordinality as t(x,n)));
+  return nh_private.benchmark_runner(run);
  end if;
  q:=run.questions->cardinality(run.answers);
  return nh_private.summary(run)||jsonb_build_object('question',case when not run.complete then jsonb_build_object('text',q->>'text','options',q->'options') end,'feedback',fb);

@@ -51,7 +51,7 @@ function resumeClassBenchmark(v){
  return true
 }
 function openBenchmark(run,v){
- if(v)localStorage.setItem(classBenchmarkKey(v),JSON.stringify(run));
+ if(v&&!v.guest)localStorage.setItem(classBenchmarkKey(v),JSON.stringify(run));
  const saved=JSON.parse(localStorage.getItem(benchKey(run.id))||'null');
  bench={run,v,last:Date.now(),visible:!document.hidden,retry:0,d:saved||{index:0,tab:'question',positions:{},responses:{},ms:{},switches:0,sealed:false}};
  saveBenchmark()
@@ -102,7 +102,7 @@ function benchmarkPage(run){
   </div><div class="dialogend">${btn('submit','Nộp bài')}</div></section>`
 
 }
-function benchBack(){return classRoute()?'<button class="btn" data-online="dash">Về bài được giao</button>':'<button class="btn" data-bench="local-list">Về Benchmark</button>'}
+function benchBack(){if(classRoute()&&portal?.guest)return '<p>Đã gửi kết quả cho gia sư.</p><button class="btn" data-guest-reset>Lượt làm mới</button>';return classRoute()?'<button class="btn" data-online="dash">Về bài được giao</button>':'<button class="btn" data-bench="local-list">Về Benchmark</button>'}
 function benchTime(run){
  const sec=Math.max(0,Math.ceil((Date.parse(run.started)+run.duration*1000-Date.now())/1000));
  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
@@ -135,9 +135,10 @@ async function finishBenchmark(){
   redrawBenchmark();
   const data=benchmarkPayload(b);
   if(b.v){
-   const result=await portalCall(b.v,'benchmark_submit',data);
+   const result=b.v.guest?await guestCall(b.v,'submit',data):await portalCall(b.v,'benchmark_submit',data);
    if(b.v.run?.id===b.run.id)b.v.run=result;
-   b.run=result;localStorage.removeItem(classBenchmarkKey(b.v))
+   b.run=result;
+   if(b.v.guest)storeGuest(b.v,result);else localStorage.removeItem(classBenchmarkKey(b.v))
   }else finishLocalBenchmark(b,data);
   localStorage.removeItem(benchKey(b.run.id))
  }catch(e){if(e.expired&&b.v)endSession(b.v);toast(e.message)}finally{b.sending=false;if(bench===b)redrawBenchmark()}
