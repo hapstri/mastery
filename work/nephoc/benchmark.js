@@ -73,11 +73,34 @@ function benchmarkPage(run){
  if(d.sealed)return '<section data-bench-run="'+esc(run.id)+'"><h2>Đã chốt bài</h2><p>Đang chờ gửi bài để nhận điểm.</p><button class="btn" data-bench="retry">Gửi lại</button></section>';
  const btn=(action,label)=>'<button type="button" class="btn" data-bench="'+action+'">'+label+'</button>';
  const passage=esc(q.passage||'').replace(/&lt;u&gt;/gi,'<u>').replace(/&lt;\/u&gt;/gi,'</u>');
- return '<section data-bench-run="'+esc(run.id)+'"><div class="sectionhead"><h2>'+esc(run.title)+'</h2><strong id="benchClock">'+benchTime(run)+'</strong></div>'+
- '<div class="bench-tools"><label>Câu <select id="benchIndex">'+run.items.map((item,i)=>'<option value="'+i+'" '+(i===d.index?'selected':'')+'>'+(i+1)+' / '+run.total+'</option>').join('')+'</select></label> '+(d.index?btn('prev','Trước'):'')+' '+(d.index+1<run.total?btn('next','Sau'):'')+'</div>'+
- (passage?'<div class="bench-tabs">'+btn('passage','Bài đọc')+btn('question','Câu hỏi')+'</div>':'')+
- '<div class="bench-grid '+(passage?'has-reading ':'')+'tab-'+d.tab+'">'+(passage?'<article id="benchPassage" tabindex="0" lang="en">'+passage+'</article>':'')+
- '<section class="bench-question"><h3 lang="en">'+esc(q.text)+'</h3><div class="options">'+q.options.map((o,i)=>'<button class="option '+(r.choice===i?'chosen':'')+'" data-bench="choice" data-choice="'+i+'" aria-pressed="'+(r.choice===i)+'">'+esc(o.match(/^[A-D][.)]\s/)?o:'ABCD'[i]+'. '+o)+'</button>').join('')+'</div><label><input type="checkbox" id="benchUnsure" '+(r.unsure?'checked':'')+'> Phân vân / Đoán</label></section></div><div class="dialogend">'+btn('submit','Nộp bài')+'</div></section>'
+ const narrow=matchMedia('(max-width:720px)').matches;
+ const layout=localStorage.getItem('mastery-reader-layout')||(narrow?'stack':'columns');
+ const theme=localStorage.getItem('mastery-reader-theme')||document.documentElement.dataset.theme;
+ const columns=layout==='columns',dark=theme==='dark';
+ const arrow=(action,label,icon,disabled)=>`<button class="btn bench-arrow" type="button" data-bench="${action}" aria-label="${label}" title="${label}" ${disabled?'disabled':''}>${ic(icon)}</button>`;
+ const choices=q.options.map((option,i)=>`<button class="option ${r.choice===i?'chosen':''}" data-bench="choice" data-choice="${i}" aria-pressed="${r.choice===i}">${esc(/^[A-D][.)]\s/.test(option)?option:'ABCD'[i]+'. '+option)}</button>`).join('');
+ return `<section data-bench-run="${esc(run.id)}">
+  <div class="sectionhead"><h2>${esc(run.title)}</h2><strong id="benchClock">${benchTime(run)}</strong></div>
+  <div class="bench-tools">
+   <div class="bench-nav">${arrow('prev','Câu trước','back',d.index===0)}
+    <select id="benchIndex" aria-label="Chọn câu">${run.items.map((_,i)=>`<option value="${i}" ${i===d.index?'selected':''}>Câu ${i+1} / ${run.total}</option>`).join('')}</select>
+    ${arrow('next','Câu sau','arrow',d.index===run.total-1)}</div>
+   <div class="bench-settings">
+    <label>Bố cục <select id="benchLayout"><option value="stack" ${columns?'':'selected'}>Xếp dọc</option><option value="columns" ${columns?'selected':''}>Hai cột</option></select></label>
+    <label>Khung đề <select id="benchTheme"><option value="light" ${dark?'':'selected'}>Sáng</option><option value="dark" ${dark?'selected':''}>Tối</option></select></label>
+   </div>
+  </div>
+  <div class="bench-grid ${columns?'columns':'stack'} ${passage?'has-reading':''} tab-${d.tab}">
+   ${passage?`<div class="bench-tabs">${btn('passage','Bài đọc')}${btn('question','Câu hỏi')}</div>`:''}
+   <section aria-label="Khung đề" class="bench-viewer ${dark?'dark':''}">
+    ${passage?`<article id="benchPassage" lang="en" tabindex="0">${passage}</article>`:''}
+    <article id="benchPrompt" lang="en" tabindex="0">${esc(q.text)}</article>
+   </section>
+   <section class="bench-answers" aria-label="Đáp án"><div class="options">${choices}</div>
+    <label><input type="checkbox" id="benchUnsure" ${r.unsure?'checked':''}> Phân vân / Đoán</label>
+   </section>
+  </div><div class="dialogend">${btn('submit','Nộp bài')}</div></section>`
+
 }
 function benchBack(){return classRoute()?'<button class="btn" data-online="dash">Về bài được giao</button>':'<button class="btn" data-bench="local-list">Về Benchmark</button>'}
 function benchTime(run){
@@ -85,12 +108,15 @@ function benchTime(run){
  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
 }
 function restoreBenchmarkScroll(){
- const p=$('#benchPassage');
- if(p && benchmarkMounted()){
-  const id=bench.run.items[bench.d.index].cluster_id;
-  p.scrollTop=bench.d.positions[id]||0;
-  p.onscroll=()=>{if(p.clientHeight){bench.d.positions[id]=p.scrollTop;saveBenchmark()}}
+ if(!benchmarkMounted()||bench.run.done)return;
+ const question=bench.run.items[bench.d.index];
+ for(const [selector,key] of [['#benchPassage',question.cluster_id],['#benchPrompt','prompt:'+question.q_id]]){
+  const panel=$(selector);
+  if(!panel)continue;
+  panel.scrollTop=bench.d.positions[key]||0;
+  panel.onscroll=()=>{if(panel.clientHeight){bench.d.positions[key]=panel.scrollTop;saveBenchmark()}}
  }
+
 }
 function redrawBenchmark(){if(classRoute())portalPage();else render()}
 function benchmarkPayload(b){
@@ -137,6 +163,10 @@ document.addEventListener('click',e=>{
  benchmarkInput(button.dataset.bench,Number(button.dataset.choice))
 });
 document.addEventListener('change',e=>{
+ if(e.target.id==='benchLayout'||e.target.id==='benchTheme'){
+  localStorage.setItem(e.target.id==='benchLayout'?'mastery-reader-layout':'mastery-reader-theme',e.target.value);
+  const id=e.target.id;redrawBenchmark();document.getElementById(id)?.focus();return
+ }
  if(e.target.id==='benchIndex')benchmarkInput('index',Number(e.target.value));
  if(e.target.id==='benchUnsure')benchmarkInput('unsure',e.target.checked)
 });
