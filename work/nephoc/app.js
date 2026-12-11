@@ -4,7 +4,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'
 const masteryMark='<span class="mastery-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 const $=s=>document.querySelector(s);
 const dia=$('#dialog'),uid=()=>crypto.randomUUID();
-const labels={home:'Tổng quan',topics:'Chuyên đề của tôi',errors:'Sổ lỗi sai',bank:'Kho chuyên đề',profiles:'Hồ sơ học',stats:'Theo dõi tiến độ',settings:'Dữ liệu cá nhân',quiz:'Làm bài'};
+const labels={home:'Tổng quan',topics:'Chuyên đề của tôi',errors:'Sổ lỗi sai',bank:'Kho chuyên đề',profiles:'Hồ sơ học',stats:'Theo dõi tiến độ',settings:'Dữ liệu cá nhân',benchmark:'Benchmark',quiz:'Làm bài'};
 const tutorPages=['bank','profiles','stats'];
 let pid='self',unlocked=false,filter='Tất cả',selected=null,feedback=null,quizStep='',toastTimer=null;
 try{pid=sessionStorage.getItem('nephoc-profile')||'self'}catch{}
@@ -85,10 +85,10 @@ function render(){
  if(!state.profiles.some(p=>p.id===pid))pid='self';
  const r=route(),locked=tutorPages.includes(r.name)&&!unlocked;
  const nav=(id,icon)=>'<button class="nav '+(r.name===id?'active':'')+'" data-a="nav" data-id="'+id+'" '+(r.name===id?'aria-current="page"':'')+'>'+ic(icon)+labels[id]+'</button>';
- const pages={home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
+ const pages={benchmark:localBenchmarkPage,home,topics:topicsPage,errors:errorPage,bank,stats:statsPage,profiles:profilesPage,settings,quiz:()=>quizPage(r.id)};
  const body=locked?head(labels[r.name])+gatePanel():pages[r.name]();
- $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside>'+modeHeader(false,'data-a="nav" data-id="home"')+'<div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('errors','errors')+'<div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
- document.title=labels[r.name]+' · Mastery';paint()
+ $('#app').innerHTML='<div class="frame"><button id="scrim" aria-label="Đóng menu" data-a="menu"></button><aside>'+modeHeader(false,'data-a="nav" data-id="home"')+'<div class="navgroup">KHÔNG GIAN HỌC</div>'+nav('home','home')+nav('topics','book')+nav('benchmark','clock')+nav('errors','errors')+'<div class="navgroup">GIA SƯ</div>'+nav('bank','layers')+nav('profiles','users')+nav('stats','chart')+'<div class="bottom">'+(unlocked?'<button class="nav" data-a="lock">'+ic('lock')+'Khóa khu vực gia sư</button>':'')+nav('settings','settings')+'<button class="profile" data-a="switch"><span class="avatar">'+esc(profileInitials())+'</span><span><strong>'+esc(profile().name)+'</strong><small>Hồ sơ hiện tại</small></span><span class="tail">'+ic('chevs')+'</span></button></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-a="menu">'+ic('menu')+'</button>'+ic('book')+'<span class="crumbspace">Không gian học</span><span class="mobile-brand">Mastery</span><span>/</span><b>'+labels[r.name]+'</b></div><span class="device"><i class="dot"></i>Lưu trên thiết bị</span></header><main id="main" tabindex="-1">'+body+'</main></div></div>';
+ document.title=labels[r.name]+' · Mastery';paint();restoreBenchmarkScroll()
 }
 function modeHeader(online, brandAction=''){
  const logo=masteryMark+'Mastery';

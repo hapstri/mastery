@@ -1,0 +1,92 @@
+{
+  "exam_id": "MINI_LIBRARY_01",
+  "title": "Westbridge Library · Mini-Benchmark",
+  "duration_seconds": 600,
+  "clusters": [
+    {
+      "cluster_id": "READ",
+      "skill_tag": "Đọc hiểu",
+      "passage": "When the library in Westbridge announced that it would begin lending tools, the first question from residents was where the books would go. In fact, no shelves had to be removed. The library had a small room behind the stairs that had once held old newspapers. A local carpenter offered to build a cabinet for it, and residents donated a drill, two pairs of garden shears and a machine for cleaning carpets. By the end of spring, the cabinet was full.\n\nAt first the staff judged the experiment by the number of items borrowed. On that measure, a cheap set of screwdrivers was the clear winner. Yet when librarian Mina Reed spoke to borrowers, she found that frequency told only part of the story. One resident had borrowed the carpet cleaner just once, after a leaking pipe flooded his flat. Hiring the same machine for a weekend would have cost him almost a week's food budget. Several people who borrowed the screwdrivers, meanwhile, already owned a set and simply could not find it.\n\nThe interviews also revealed who was missing. Most borrowers lived within walking distance and could visit during the working day. People on the far side of town faced two bus journeys to collect a heavy machine and two more to return it. Buying a second carpet cleaner would have increased the number of machines sitting in the cabinet on quiet Tuesdays. It would have done little for these residents. <u>The empty shelf was easier to notice than the absent borrower.</u>\n\nInstead of purchasing more tools, Mina arranged a trial with a community centre across town. On Saturday mornings a volunteer took pre-booked tools there in a van. After six weeks the total number of loans had increased only slightly. However, almost half of the people collecting tools at the centre had never visited the main library. Mina kept both figures in her report to the council. Together they answered two different questions about what the town was getting for its money.",
+      "questions": [
+        {
+          "q_id": "Q1",
+          "tier": 1,
+          "text": "What was the room behind the stairs previously used for?",
+          "options": [
+            "Storing newspapers",
+            "Teaching carpentry",
+            "Drying carpets",
+            "Holding council meetings"
+          ],
+          "answer": 0
+        },
+        {
+          "q_id": "Q2",
+          "tier": 2,
+          "text": "Why does the author mention the leaking pipe?",
+          "options": [
+            "To explain damage to donated tools",
+            "To show how a single loan could be valuable",
+            "To compare two brands of cleaner",
+            "To justify charging borrowers"
+          ],
+          "answer": 1
+        },
+        {
+          "q_id": "Q3",
+          "tier": 1,
+          "text": "What does “these residents” in paragraph 3 refer to?",
+          "options": [
+            "Library staff",
+            "Local carpenters",
+            "People living across town",
+            "People donating tools"
+          ],
+          "answer": 2
+        },
+        {
+          "q_id": "Q4",
+          "tier": 2,
+          "text": "Which statement best paraphrases the underlined sentence?",
+          "options": [
+            "All popular tools needed replacing.",
+            "Residents preferred books to tools.",
+            "A full cabinet proved that access was fair.",
+            "Missing equipment was more visible than barriers to access."
+          ],
+          "answer": 3
+        },
+        {
+          "q_id": "Q5",
+          "tier": 3,
+          "text": "Why did Mina include both figures in her report?",
+          "options": [
+            "They measured usage and reach among new borrowers.",
+            "They proved that loans had doubled.",
+            "They established the exact cost of the van.",
+            "They showed which tools to discard."
+          ],
+          "answer": 0
+        }
+      ]
+    },
+    {
+      "cluster_id": "ORDER",
+      "skill_tag": "Sắp xếp hội thoại",
+      "questions": [
+        {
+          "q_id": "Q6",
+          "tier": 1,
+          "text": "Choose the most logical order.\na. Certainly. When do you need it?\nb. On Saturday morning, please.\nc. Could I reserve a drill?",
+          "options": [
+            "a – b – c",
+            "b – c – a",
+            "c – a – b",
+            "c – b – a"
+          ],
+          "answer": 2
+        }
+      ]
+    }
+  ]
+}

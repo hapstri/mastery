@@ -30,7 +30,7 @@ async function rpc(c,name,args){
  if(!response.ok||data?.error){const err=new Error(data?.error||data?.message||'Máy chủ chưa thể xử lý yêu cầu.');err.expired=data?.code==='PT401';throw err}
  return data
 }
-function progressText(a){return !a?'Chưa làm':a.done?'Hoàn thành · '+a.score+'/10':'Đang làm · '+a.answered+'/'+a.total}
+function progressText(a){if(a?.benchmark)return a.done?benchmarkScore(a):'Đang làm Benchmark';return !a?'Chưa làm':a.done?'Hoàn thành · '+a.score+'/10':'Đang làm · '+a.answered+'/'+a.total}
 const classRoute=()=>/^#lop(?:\?|$)/.test(location.hash);
 let portal=null;
 function portalConfig(){
@@ -62,7 +62,7 @@ function initPortal(){
   }
  }
  catch{v.message='Liên kết lớp chưa hợp lệ. Hãy mở liên kết do gia sư gửi.'}
- if(v.session)queueMicrotask(()=>loadDashboard(v))
+ if(v.session&&!resumeClassBenchmark(v))queueMicrotask(()=>loadDashboard(v))
 }
 document.addEventListener('click',e=>{
  const choice=e.target.closest('[data-mode]');
@@ -99,7 +99,7 @@ function manageButton(op,label,attributes='',confirmText=''){
 }
 function classResults(c){
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><div class="sectionhead"><div><span class="subject">${esc(c.name)}</span><h2>Kết quả học tập</h2></div><button class="btn" data-online="dash">Làm mới</button></div>`+
- (c.exams.length?c.exams.map(e=>`<section><h3>${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):'<p>Chưa giao bài.</p>'}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
+ (c.exams.length?c.exams.map(e=>`<section><h3>${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${(r.reports||[]).map(b=>reportButtons(b.id,b.at)).join('')}${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):'<p>Chưa giao bài.</p>'}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
 }
 const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Kho đề và giao bài',results:'Theo dõi kết quả'};
 function tutorOverview(classes){
@@ -175,6 +175,8 @@ function portalPage(){
  let inner='';
  if(!v.session){
  inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users'],['tutor','Gia sư','layers']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+(v.signup?'':'<label class="check"><input type="checkbox" name="remember" '+(v.remember?'checked':'')+'>Duy trì đăng nhập trên thiết bị này</label>')+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
+ }else if(v.run?.benchmark){
+ inner=benchmarkPage(v.run);
  }else if(v.run){
  const a=v.run,fb=v.feedback;
  inner='<div class="sectionhead"><h2>'+esc(a.title)+'</h2><span class="pill">'+a.answered+'/'+a.total+'</span></div>';
@@ -244,11 +246,11 @@ function portalPage(){
   f.file.onchange=async()=>{
    const file=f.file.files[0];if(!file)return;
    try{
-    const raw=await file.text();parseImport(raw);
+    const raw=await file.text();parseClassExam(raw);
     f.questions.value=raw;
     const meta=raw.trimStart().startsWith('{')?JSON.parse(raw):{};
     f.title.value=meta.title||f.title.value||file.name.replace(/\.[^.]+$/,'');
-    if(meta.subject)f.subject.value=meta.subject;
+    if(meta.subject||meta.clusters)f.subject.value=meta.subject||'Tiếng Anh';
     $('#classMessage').textContent=''
    }catch(e){$('#classMessage').textContent=e.message}
   };
@@ -259,7 +261,8 @@ function portalPage(){
    draft.id=old?.id&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions?old.id:uid();
    v.examDraft=draft;
    return portalWork(v,async()=>{
-    v.dashboard=await portalCall(v,'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,questions:parseImport(draft.questions)});
+    const parsed=parseClassExam(draft.questions);
+     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,...parsed});
     v.examDraft=null;toast('Đã lưu đề.')
    })
   }
@@ -284,8 +287,9 @@ function portalPage(){
   sessionStorage.removeItem(key);localStorage.removeItem(key);localStorage.removeItem(key+':identity');
   (v.remember?localStorage:sessionStorage).setItem(key,JSON.stringify(login));
   if(v.remember)localStorage.setItem(key+':identity',JSON.stringify({username:login.username,role:login.role}));
-  v.session=login;v.dashboard=await portalCall(v,'dashboard')
+  v.session=login;if(!resumeClassBenchmark(v))v.dashboard=await portalCall(v,'dashboard')
  })};
+ restoreBenchmarkScroll();
  document.title=tutor?(tutorSections[v.classView||'overview']+' · Mastery'):'Lớp trực tuyến · Mastery'
 }
 function portalCall(v,op,data={}){return rpc(v.c,'portal',{p_token:v.session.token,p_op:op,p_data:data})}
@@ -298,12 +302,14 @@ async function loadDashboard(v){await portalWork(v,async()=>{v.dashboard=await p
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-online]');if(!b||b.disabled||!classRoute())return;
  const v=portal,op=b.dataset.online;
+ if(op==='download-report'||op==='copy-report')return portalWork(v,async()=>exportBenchmark(await portalCall(v,'benchmark_report',{id:b.dataset.id}),op));
  if(op==='menu'){document.body.classList.toggle('menuopen');return}
  document.body.classList.remove('menuopen');
  async function loadChoices(){
   v.accountChoices=null;
   return portalWork(v,async()=>{v.accountChoices=await portalCall(v,'account_choices',{class_id:v.classId})})
  }
+ if(v.run?.benchmark&&!v.run.done&&['section','dash'].includes(op)){localStorage.removeItem(classBenchmarkKey(v))}
  if(op==='refresh-choices')return loadChoices();
  if(op==='tutor-nav'&&v.dashboard?.role==='tutor'&&Object.hasOwn(tutorSections,b.dataset.id)){
   const view=b.dataset.id;
@@ -319,7 +325,7 @@ document.addEventListener('click',async e=>{
   return portalWork(v,async()=>{
    const data=await portalCall(v,op,{class_id:v.classId,exam_id:b.dataset.exam,student_id:b.dataset.student,username:b.dataset.username});
    if(op==='read_exam'){
-    v.examDraft={title:data.title+' (bản sao)',subject:data.subject,questions:JSON.stringify(data.questions,null,2)};
+    v.examDraft={title:data.title+' (bản sao)',subject:data.subject,questions:JSON.stringify(data.benchmark?benchmarkSource(data):data.questions,null,2)};
     toast('Có thể chỉnh sửa rồi lưu thành đề mới.');window.scrollTo(0,0)
    }else{v.dashboard=data;if(op==='delete_class')v.classId=null;toast('Đã cập nhật.')}
   })
@@ -344,7 +350,7 @@ document.addEventListener('click',async e=>{
   if(op==='exit'){
    await portalCall(v,'logout');
    endSession(v);localStorage.removeItem(sessionSlot(v.c)+':identity');v.username='';v.role='student'
-  }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null}
+  }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null;if(v.run.benchmark)openBenchmark(v.run,v)}
   else if(op==='pick'){const a=v.run;v.run=await portalCall(v,'answer',{id:a.id,index:a.answered,choice:Number(b.dataset.id)});v.feedback=v.run.feedback;try{rememberAnswer(v,a,v.feedback)}catch{v.message='Đã lưu đáp án trên lớp. Trình duyệt không thể lưu Sổ lỗi sai.'}}
   else if(op==='next')v.feedback=null
  })
