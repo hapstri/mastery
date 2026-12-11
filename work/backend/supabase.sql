@@ -86,11 +86,53 @@ alter table nh_private.attempts enable row level security;
 drop function if exists public.nh_owner(text,text,jsonb);
 drop function if exists nh_private.rotate_owner_key();
 
+alter table nh_private.class_exams add column if not exists benchmark jsonb;
+alter table nh_private.attempts add column if not exists benchmark jsonb;
+create table if not exists nh_private.benchmark_submissions (
+ attempt_id uuid primary key references nh_private.attempts on delete cascade,
+ report jsonb not null
+);
+alter table nh_private.benchmark_submissions enable row level security;
+revoke all on nh_private.benchmark_submissions from public, anon, authenticated;
+
+create or replace function nh_private.benchmark_report(run nh_private.attempts, payload jsonb, student text)
+returns jsonb language sql set search_path=pg_catalog as $$
+ with rows as (
+  select q, ord, q->>'cluster_id' cid, q->>'skill_tag' skill, (q->>'tier')::int tier,
+    payload->'responses'->(q->>'q_id') response,
+    greatest(0,least(coalesce((payload->'times'->>(q->>'cluster_id'))::int,0),(run.benchmark->>'duration_seconds')::int)) seconds
+  from jsonb_array_elements(run.questions) with ordinality as questions(q,ord)
+ ), answers as (
+  select *, (response->>'choice')::int choice, (q->>'answer')::int key,
+   coalesce((response->>'unsure')::boolean,false) unsure from rows
+ ), details as (
+  select *, coalesce(choice=key,false) hit from answers
+ ), skills as (
+  select skill, count(*) n,count(*) filter(where hit) hits,count(*) filter(where unsure) unsure,
+    (select sum(t.seconds) from (select distinct d.cid,d.seconds from details d where d.skill=a.skill)t) seconds
+  from details a group by skill
+ ), tiers as (
+  select tier,count(*) n,count(*) filter(where hit) hits,count(*) filter(where unsure) unsure from details group by tier
+ )
+ select jsonb_build_object('student_name',student,'exam_id',run.benchmark->>'exam_id','submitted_at',now(),
+ 'overview',jsonb_build_object('score_10',round(count(*) filter(where hit)*10.0/count(*),2),
+   'correct',concat(count(*) filter(where hit),'/',count(*)),
+   'total_time_sec',greatest(0,least((payload->>'elapsed')::int,(run.benchmark->>'duration_seconds')::int)),
+   'tab_switches',greatest(0,(payload->>'switches')::int)),
+ 'by_skill',(select jsonb_agg(jsonb_build_object('skill_tag',skill,'correct',concat(hits,'/',n),
+   'time_spent_sec',seconds,'unsure_count',unsure) order by skill) from skills),
+ 'by_tier',(select jsonb_agg(jsonb_build_object('tier',tier,'correct',concat(hits,'/',n),'unsure',unsure) order by tier) from tiers),
+ 'question_logs',jsonb_agg(jsonb_build_object('q_id',q->>'q_id','tier',tier,'skill_tag',skill,
+   'selected',substr('ABCD',choice+1,1),'correct_answer',substr('ABCD',key+1,1),'is_correct',hit,
+   'is_unsure',unsure,'answer_changes',greatest(0,(response->>'changes')::int),'cluster_time_sec',seconds) order by ord))
+ from details
+$$;
+
 create or replace function nh_private.summary(a nh_private.attempts) returns jsonb
 language sql stable set search_path=pg_catalog as $$
  select jsonb_build_object('id',a.id,'profile',a.profile_id,'topic',a.topic_id,'title',a.title,
    'answered',cardinality(a.answers),'total',jsonb_array_length(a.questions),'done',a.complete,
-   'score',case when a.complete then round(a.correct*10.0/jsonb_array_length(a.questions),1) end,'updated',a.updated_at)
+   'score',case when a.complete then round(a.correct*10.0/jsonb_array_length(a.questions),case when a.benchmark is null then 1 else 2 end) end,'updated',a.updated_at,'benchmark',a.benchmark is not null,'correct',case when a.complete then a.correct end)
 $$;
 
 create or replace function public.nh_register(p_username text,p_password text,p_role text) returns jsonb
@@ -141,7 +183,13 @@ begin
  update sessions set expires_at=now()+interval '30 days'
  where token_hash=digest_key and expires_at<now()+interval '29 days' and expires_at>now();
  if a.role='tutor' then
-  if p_op='create_class' then
+  if p_op='benchmark_report' then
+   select b.report into result from benchmark_submissions b join attempts r on r.id=b.attempt_id
+    join class_exams e on r.topic_id='exam:'||e.id join tutor_classes tc on tc.id=e.class_id
+    where b.attempt_id=(p_data->>'id')::uuid and tc.tutor_id=a.id;
+   if not found then raise exception 'Báo cáo không khả dụng.'; end if;
+   return result;
+  elsif p_op='create_class' then
    if jsonb_typeof(p_data->'name') is distinct from 'string' or length(btrim(p_data->>'name')) not between 1 and 100
     then raise exception 'Nhập tên lớp từ 1 đến 100 ký tự.'; end if;
    insert into tutor_classes(tutor_id,name) values(a.id,btrim(p_data->>'name'))
@@ -167,11 +215,12 @@ begin
     if not found then raise exception 'Hãy chọn một học sinh trong lớp này.'; end if;
     insert into class_parents values(target_class,target_student,target_account) on conflict do nothing;
    end if;
-  elsif p_op in ('upload_exam','assign_exam') then
+  elsif p_op in ('upload_exam','upload_benchmark','assign_exam') then
    select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
    if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể giao bài trong lớp của mình.'; end if;
    exam_key:=(p_data->>'exam_id')::uuid;
-   if p_op='upload_exam' then
+   if p_op in ('upload_exam','upload_benchmark') then
+    if (p_op='upload_benchmark') <> (p_data ? 'benchmark') then raise exception 'Kiểm tra loại đề.'; end if;
     if coalesce(length(btrim(p_data->>'title')),0)=0 or coalesce(length(btrim(p_data->>'subject')),0)=0
      or jsonb_typeof(p_data->'questions') is distinct from 'array' or jsonb_array_length(p_data->'questions')=0
      then raise exception 'Nhập tên đề, môn học và nội dung câu hỏi.'; end if;
@@ -182,11 +231,18 @@ begin
       or jsonb_typeof(q->'answer') is distinct from 'number' or (q->>'answer') !~ '^[0-3]$'
       then raise exception 'Mỗi câu cần bốn lựa chọn và một đáp án đúng.'; end if;
     end loop;
-    insert into class_exams(id,class_id,title,subject,questions)
-    values(exam_key,target_class,btrim(p_data->>'title'),btrim(p_data->>'subject'),p_data->'questions')
+    if p_data ? 'benchmark' then
+     if coalesce(p_data->'benchmark'->>'exam_id','')='' or coalesce(p_data->'benchmark'->>'duration_seconds','') !~ '^[1-9][0-9]{0,5}$'
+      or exists(select 1 from jsonb_array_elements(p_data->'questions') x
+       where coalesce(x->>'tier','') not in ('1','2','3') or coalesce(x->>'skill_tag','')='' or coalesce(x->>'cluster_id','')='' or coalesce(x->>'q_id','')='')
+      or exists(select 1 from jsonb_array_elements(p_data->'questions') x group by x->>'q_id' having count(*)>1)
+      then raise exception 'Định dạng Benchmark không hợp lệ.'; end if;
+    end if;
+    insert into class_exams(id,class_id,title,subject,questions,benchmark)
+    values(exam_key,target_class,btrim(p_data->>'title'),btrim(p_data->>'subject'),p_data->'questions',p_data->'benchmark')
     on conflict(id) do nothing;
     if not exists(select 1 from class_exams where id=exam_key and class_id=target_class and questions=p_data->'questions'
-     and title=btrim(p_data->>'title') and subject=btrim(p_data->>'subject')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
+     and benchmark is not distinct from (p_data->'benchmark') and title=btrim(p_data->>'title') and subject=btrim(p_data->>'subject')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
    else
     if not exists(select 1 from class_exams where id=exam_key and class_id=target_class)
      then raise exception 'Đề không thuộc lớp này.'; end if;
@@ -234,7 +290,9 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,'count',jsonb_array_length(e.questions),
      'results',(select coalesce(jsonb_agg(jsonb_build_object('student',u.username,'student_id',u.id,'progress',
        (select nh_private.summary(r) from attempts r where r.topic_id='exam:'||e.id and r.profile_id='account:'||u.id order by started_at desc limit 1),
-       'scores',(select coalesce(jsonb_agg(round(r.correct*10.0/jsonb_array_length(r.questions),1) order by started_at desc),'[]') from attempts r
+       'reports',(select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'at',r.updated_at) order by r.updated_at desc),'[]')
+        from attempts r where r.topic_id='exam:'||e.id and r.profile_id='account:'||u.id and r.complete and r.benchmark is not null),
+       'scores',(select coalesce(jsonb_agg(round(r.correct*10.0/jsonb_array_length(r.questions),case when r.benchmark is null then 1 else 2 end) order by started_at desc),'[]') from attempts r
         where r.topic_id='exam:'||e.id and r.profile_id='account:'||u.id and complete)) order by u.username),'[]')
       from exam_recipients er join accounts u on u.id=er.student_id where er.exam_id=e.id),
      'recipients',(select count(*) from exam_recipients er where er.exam_id=e.id)) order by e.created_at desc),'[]')
@@ -282,7 +340,7 @@ begin
   learner:=a.profiles[1];
   if p_data->>'topic' like 'exam:%' then
    learner:='account:'||a.id;
-   select jsonb_build_object('id','exam:'||e.id,'title',e.title,'questions',e.questions) into t
+   select jsonb_build_object('id','exam:'||e.id,'title',e.title,'questions',e.questions,'benchmark',e.benchmark) into t
     from exam_recipients er join class_exams e on e.id=er.exam_id
     where er.student_id=a.id and 'exam:'||e.id=p_data->>'topic';
   else
@@ -293,9 +351,9 @@ begin
   perform pg_advisory_xact_lock(hashtext(learner),hashtext(t->>'id'));
   select * into run from attempts where profile_id=learner and topic_id=t->>'id' and not complete;
   if not found then
-   insert into attempts(profile_id,topic_id,title,questions) values(learner,t->>'id',t->>'title',t->'questions') returning * into run;
+   insert into attempts(profile_id,topic_id,title,questions,benchmark) values(learner,t->>'id',t->>'title',t->'questions',nullif(t->'benchmark','null'::jsonb)) returning * into run;
   end if;
- elsif p_op='answer' then
+ elsif p_op in ('answer','benchmark_submit') then
   select * into run from attempts where id=(p_data->>'id')::uuid and profile_id in (a.profiles[1],'account:'||a.id) for update;
   if not found then raise sqlstate 'PT403' using message='Lượt làm bài không khả dụng.'; end if;
   if run.topic_id like 'exam:%' then
@@ -304,6 +362,16 @@ begin
   elsif not coalesce((prof->'assigned') ? run.topic_id,false) or not exists
    (select 1 from jsonb_array_elements(c->'topics') v where v->>'id'=run.topic_id)
    then raise sqlstate 'PT403' using message='Lượt làm bài không khả dụng.'; end if;
+  if run.benchmark is not null then
+   if p_op<>'benchmark_submit' then raise exception 'Hãy nộp bài Benchmark.'; end if;
+   if not run.complete then
+    result:=nh_private.benchmark_report(run,p_data,a.username);
+    insert into benchmark_submissions values(run.id,result);
+    update attempts set complete=true,correct=split_part(result->'overview'->>'correct','/',1)::int,
+      updated_at=now() where id=run.id returning * into run;
+   end if;
+   return nh_private.summary(run);
+  elsif p_op='benchmark_submit' then raise exception 'Đây là bài luyện tập.'; end if;
   idx:=(p_data->>'index')::integer; choice:=(p_data->>'choice')::integer;
   if choice is null or choice not between 0 and 3 or idx is null or idx<0 or idx>=jsonb_array_length(run.questions) or idx>cardinality(run.answers)
    then raise exception 'Câu trả lời không hợp lệ.'; end if;
@@ -314,6 +382,11 @@ begin
   end if;
   fb:=jsonb_build_object('index',idx,'choice',run.answers[idx+1],'answer',(q->>'answer')::int,'explanation',q->>'explanation','options',q->'options');
  else raise exception 'Thao tác không hợp lệ.'; end if;
+ if run.benchmark is not null then
+  return nh_private.summary(run)||jsonb_build_object('started',run.started_at,'duration',run.benchmark->'duration_seconds',
+   'items',(select jsonb_agg(jsonb_build_object('q_id',x->>'q_id','cluster_id',x->>'cluster_id','passage',x->>'passage',
+   'text',x->>'text','options',x->'options') order by n) from jsonb_array_elements(run.questions) with ordinality as t(x,n)));
+ end if;
  q:=run.questions->cardinality(run.answers);
  return nh_private.summary(run)||jsonb_build_object('question',case when not run.complete then jsonb_build_object('text',q->>'text','options',q->'options') end,'feedback',fb);
 end $$;
