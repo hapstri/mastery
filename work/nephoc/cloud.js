@@ -120,25 +120,40 @@ function tutorOverview(classes){
   <div class="statgrid">${counts.map(([label,n])=>`<div class="stat"><span class="statname">${label}</span><strong>${n}</strong></div>`).join('')}</div>`
 }
 function slideLink(value){
- if(!value)return '';
- const match=value.trim().match(/^https:\/\/(?:www\.)?canva\.com\/(design\/[\w-]+(?:\/[\w-]+)?\/view)\/?(?:[?#].*)?$/i);
- if(!match)throw Error('Hãy dán link xem slide Canva dạng canva.com/design/…/view. Trong Canva, chọn Chia sẻ và cấp quyền xem.');
- return 'https://www.canva.com/'+match[1]
+ const raw=(value||'').trim();
+ if(!raw)return '';
+ const short=raw.match(/^(?:https:\/\/)?canva\.link\/([\w-]+)\/?(?:[?#].*)?$/i);
+ if(short)return 'https://canva.link/'+short[1];
+ const match=raw.match(/^(?:https:\/\/)?(?:www\.)?canva\.com\/design\/([\w-]+(?:\/[\w-]+)?)\/(?:view|edit)\/?(?:[?#].*)?$/i);
+ if(!match)throw Error('Hãy dán link canva.link hoặc link thiết kế trên canva.com. Bạn cũng có thể để trống ô này và thêm slide sau.');
+ return 'https://www.canva.com/design/'+match[1]+'/view'
+}
+// The slides column accepts only embeddable URLs. Keep external links readable on older clients.
+function theoryPayload({theory='',slides}){
+ const link=slideLink(slides);
+ if(link.startsWith('https://canva.link/'))return {theory:theory+'\n\n[Slide Canva]('+link+')',slides:''};
+ return {theory,slides:link}
+}
+function unpackTheory(data){
+ const m=!data.slides&&data.theory?.match(/\n\n\[Slide Canva\]\((https:\/\/canva\.link\/[\w-]+)\)$/);
+ return m?{...data,theory:data.theory.slice(0,m.index),slides:m[1]}:data
 }
 function theoryFields(data){
+ data=unpackTheory(data);
  return `<label class="field">Nội dung lý thuyết<textarea name="theory" rows="4" placeholder="Kiến thức cần nhớ, công thức hoặc ví dụ">${esc(data.theory)}</textarea></label>
- <label class="field">Link xem slide Canva<input type="url" name="slides" value="${esc(data.slides)}" placeholder="https://www.canva.com/design/…/view"></label>
- <p class="hint">Trong Canva, chia sẻ liên kết công khai cho phép xem. Bạn có thể để trống cả hai ô.</p>`
+ <label class="field">Link xem slide Canva<input type="text" inputmode="url" autocapitalize="off" spellcheck="false" name="slides" value="${esc(data.slides)}" placeholder="https://www.canva.com/design/…/view"></label>
+ <p class="hint">Link canva.link sẽ mở trong tab mới. Để nhúng slide, mở link rồi sao chép địa chỉ dài trên canva.com. Chọn quyền “Có thể xem” trong Canva trước khi giao bài.</p>`
 }
 function hasTheory(t){return t&&!t.benchmark&&(t.theory||t.slides)}
 function theoryButton(t){
  return hasTheory(t)?`<button class="btn" data-online="theory" data-id="${esc(t.id)}">Lý thuyết</button>`:''
 }
 function showTheory(t){
+ t=unpackTheory(t);
  const link=slideLink(t.slides);
  dialog(t.title,`<h3>Lý thuyết</h3><p class="theory-text">${esc(t.theory)}</p>
- ${link?`<iframe class="slides" title="Slide Canva" src="${esc(link)}?embed" allowfullscreen></iframe>
- <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Mở trên Canva ↗</a>`:''}
+ ${link.startsWith('https://www.canva.com/')?`<iframe class="slides" title="Slide Canva" src="${esc(link)}?embed" allowfullscreen></iframe>`:''}
+ ${link?`<a class="btn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Mở trên Canva ↗</a>`:''}
  <div class="dialogend"><button class="btn primary" data-a="close">Đóng</button></div>`)
 }
 function lessonQuiz(v){
@@ -386,7 +401,7 @@ function portalPage(){
    return portalWork(v,async()=>{
     if((draft.theory||draft.slides)&&!v.dashboard.supports_theory)throw Error('Máy chủ chưa hỗ trợ lưu lý thuyết. Hãy liên hệ quản trị viên cập nhật Mastery.');
     const parsed=parseSelectedExam(draft.questions);
-     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,theory:draft.theory,slides:slideLink(draft.slides),...parsed});
+     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,...theoryPayload(draft),...parsed});
     v.examDraft=null;toast('Đã lưu đề.')
    })
   }
@@ -440,8 +455,8 @@ document.addEventListener('click',async e=>{
    const save=form.querySelector('button');save.disabled=true;
    try{
     const data=Object.fromEntries(new FormData(form));
-    data.slides=slideLink(data.slides);
-    const dashboard=await portalCall(v,'update_theory',{...data,class_id:v.classId,exam_id:item.id});
+
+    const dashboard=await portalCall(v,'update_theory',{...theoryPayload(data),class_id:v.classId,exam_id:item.id});
     if(active(v)){v.dashboard=dashboard;if(form.isConnected)close();portalPage();toast('Đã lưu lý thuyết.')}
    }catch(error){form.querySelector('.err').textContent=error.message}
    finally{save.disabled=false}
