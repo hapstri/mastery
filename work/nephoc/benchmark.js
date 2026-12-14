@@ -44,7 +44,7 @@ function resumeClassBenchmark(v){
  if(v.session.role!=='student')return false;
  const run=JSON.parse(localStorage.getItem(classBenchmarkKey(v))||'null');
  if(!run)return false;
- v.run=run;
+ v.run=run;v.section='benchmark';
  // The cached runner has only the public questions. Reconnect when the sealed attempt is submitted.
  v.dashboard={role:'student',username:v.session.username,profiles:[]};
  openBenchmark(run,v);
@@ -101,7 +101,10 @@ function benchmarkPage(run){
   </div><div class="dialogend">${btn('submit','Nộp bài')}</div></section>`
 
 }
-function benchBack(){if(portal?.guest)return '<p>Đã gửi kết quả cho gia sư.</p><button class="btn" data-guest-reset>Lượt làm mới</button>';return '<button class="btn" data-online="dash">Về bài được giao</button>'}
+function benchBack(){if(portal?.guest)return '<p>Đã gửi kết quả cho gia sư.</p><button class="btn" data-guest-reset>Lượt làm mới</button>';return '<button class="btn" data-online="dash">Về Benchmark</button>'}
+function benchDuration(seconds){
+ return Math.floor(seconds/60)+' phút '+(seconds%60?seconds%60+' giây':'')
+}
 function benchTime(run){
  const sec=Math.max(0,Math.ceil((Date.parse(run.started)+run.duration*1000-Date.now())/1000));
  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')

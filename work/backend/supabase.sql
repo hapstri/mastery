@@ -377,6 +377,7 @@ begin
   select result || coalesce(jsonb_agg(item order by item->>'name'),'[]') into result from (
    select jsonb_build_object('id','account:'||st.id,'name',st.username||' · '||tc.name,'topics',
     jsonb_agg(jsonb_build_object('id','exam:'||e.id,'title',e.title,'subject',e.subject||' · '||tc.name,
+     'benchmark',e.benchmark is not null,'duration',e.benchmark->'duration_seconds',
      'total',jsonb_array_length(e.questions),'progress',(select nh_private.summary(r) from attempts r
       where r.profile_id='account:'||st.id and r.topic_id='exam:'||e.id
       order by (a.role='parent' and r.complete) desc,r.started_at desc limit 1)) order by e.created_at desc)) item

@@ -82,7 +82,7 @@ $('.skip').addEventListener('click',event=>{
 });
 window.addEventListener('hashchange',()=>{close();portalPage();window.scrollTo(0,0)});
 function active(v){return portal===v&&v.hash===location.hash}
-const studentSections={overview:'Tổng quan',tasks:'Bài được giao',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
+const studentSections={overview:'Tổng quan',tasks:'Bài được giao',benchmark:'Benchmark',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
 
 function notebookKey(v){
  return JSON.stringify(['mastery-mistakes',v.c.url,v.dashboard.username,v.dashboard.profiles[0]?.id])
@@ -110,9 +110,9 @@ function manageButton(op,label,attributes='',confirmText=''){
 }
 function classResults(c){
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><div class="sectionhead"><div><span class="subject">${esc(c.name)}</span><h2>Kết quả học tập</h2></div><button class="btn" data-online="dash">Làm mới</button></div>`+
- (c.exams.length?c.exams.map(e=>`<section><h3>${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${(r.reports||[]).map(b=>reportButtons(b.id,b.at)).join('')}${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):(e.guests?.length?'':'<p>Chưa giao bài.</p>')}${(e.guests||[]).map(g=>`<div class="listitem"><div><strong>${esc(g.name)}</strong> · Khách<p>${esc(benchmarkScore(g.progress))}</p></div>${reportButtons(g.progress.id,g.progress.updated)}</div>`).join('')}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
+ (c.exams.length?c.exams.map(e=>`<section><h3>${e.benchmark?'Benchmark · ':''}${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${(r.reports||[]).map(b=>reportButtons(b.id,b.at)).join('')}${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):(e.guests?.length?'':'<p>Chưa giao bài.</p>')}${(e.guests||[]).map(g=>`<div class="listitem"><div><strong>${esc(g.name)}</strong> · Khách<p>${esc(benchmarkScore(g.progress))}</p></div>${reportButtons(g.progress.id,g.progress.updated)}</div>`).join('')}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
 }
-const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Kho đề và giao bài',results:'Theo dõi kết quả'};
+const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Quiz thường',benchmark:'Benchmark',results:'Theo dõi kết quả'};
 function tutorOverview(classes){
  const students=new Set(classes.flatMap(c=>(c.students||[]).map(s=>s.id)));
  const counts=[['Lớp đang dạy',classes.length],['Học sinh',students.size],['Đề trong các lớp',classes.reduce((n,c)=>n+(c.exams||[]).length,0)]];
@@ -120,18 +120,21 @@ function tutorOverview(classes){
   <div class="statgrid">${counts.map(([label,n])=>`<div class="stat"><span class="statname">${label}</span><strong>${n}</strong></div>`).join('')}</div>`
 }
 function classExams(v,c){
- const draft=v.examDraft||{},exams=c.exams||[],students=c.students||[];
+ const benchmark=v.classView==='benchmark';
+ const exams=(c.exams||[]).filter(e=>Boolean(e.benchmark)===benchmark);
+ const draft=v.examDraft||{},students=c.students||[];
+ const formats=benchmark?'.json':'.txt,.md,.json';
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
-  <h3>Thêm đề</h3><form id="uploadExam">
-  <label class="field">Nhập đề từ tệp (.txt, .md, .json)<input name="file" type="file" accept=".txt,.md,.json"></label>
+  <h3>${benchmark?'Thêm đề Benchmark':'Thêm đề Quiz'}</h3><form id="uploadExam">
+  <label class="field">Nhập đề từ tệp (${formats})<input name="file" type="file" accept="${formats}"></label>
   ${field('Tên đề','title',draft.title)}${field('Môn học','subject',draft.subject)}
   <label class="field">Câu hỏi<textarea name="questions" rows="6" required>${esc(draft.questions||'')}</textarea></label>
-  <details><summary>Hướng dẫn nhập đề</summary><p>Viết câu hỏi trên một dòng, sau đó ghi lần lượt A., B., C., D. trên bốn dòng riêng. Dòng tiếp theo ghi “Đáp án:” và chữ cái đúng. Tách các câu bằng một dòng trống.</p></details>
+  ${benchmark?'<p class="hint">Dùng đề JSON có mã đề, thời lượng và các cụm câu hỏi. Sau khi lưu, bạn có thể giao trong lớp hoặc tạo link khách.</p>':'<details><summary>Hướng dẫn nhập đề</summary><p>Viết câu hỏi trên một dòng, sau đó ghi lần lượt A., B., C., D. trên bốn dòng riêng. Dòng tiếp theo ghi “Đáp án:” và chữ cái đúng. Tách các câu bằng một dòng trống.</p></details>'}
   <button class="btn primary">Lưu đề</button></form>
   <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span>${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
   ${students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select></label>
   <label class="field">Giao cho<select name="recipient"><option value="all">Cả lớp (${students.length} học sinh hiện tại)</option>${students.map(st=>`<option value="${esc(st.id)}">${esc(st.username)}</option>`).join('')}</select></label>
-  <button class="btn primary">Giao bài</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
+  <button class="btn primary">${benchmark?'Giao Benchmark':'Giao bài'}</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
 }
 function rosterOptions(names,prompt){
  return '<option value="">'+esc(prompt)+'</option>'+names.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')
@@ -157,12 +160,14 @@ function studentPage(v){
   const counts=[['Được giao',topics.length],['Đang làm',topics.filter(t=>t.progress&&!t.progress.done).length],['Hoàn thành',topics.filter(t=>t.progress?.done).length]];
   body='<div class="statgrid">'+counts.map(([name,n])=>`<div class="stat"><span class="statname">${name}</span><strong>${n}</strong></div>`).join('')+'</div>';
   const next=topics.find(t=>t.progress&&!t.progress.done)||topics.find(t=>!t.progress);
-  if(next)body=`<section class="feature"><div class="featureline"><span>${next.progress?'Đang làm':'Bài được giao'}</span><span>${esc(next.subject)}</span></div><div class="featurebody"><div class="featuretext"><h2>${esc(next.title)}</h2><p>${esc(progressText(next.progress))} · ${next.total} câu hỏi</p><button class="btn ink" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>`+body;
+  if(next)body=`<section class="feature"><div class="featureline"><span>${next.benchmark?'Benchmark':next.progress?'Đang làm':'Bài được giao'}</span><span>${esc(next.subject)}</span></div><div class="featurebody"><div class="featuretext"><h2>${esc(next.title)}</h2><p>${esc(progressText(next.progress))} · ${next.total} câu hỏi</p><button class="btn ink" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>`+body;
   else body+=topics.length?'Bạn đã hoàn thành các bài được giao.':'Chưa có bài được giao.'
- }else if(page==='tasks'){
-  body=topics.length?topics.map(studentTask).join(''):'Chưa có bài được giao.'
+ }else if(page==='tasks'||page==='benchmark'){
+  const benchmark=page==='benchmark';
+  const assigned=topics.filter(t=>Boolean(t.benchmark??t.progress?.benchmark)===benchmark);
+  body=assigned.map(studentTask).join('')||(benchmark?'Chưa có Benchmark được giao.':'Chưa có Quiz được giao.')
  }else if(page==='progress'){
-  body=topics.length?topics.map(t=>`<div class="listitem"><strong>${esc(t.title)}</strong><span>${esc(progressText(t.progress))}</span></div>`).join(''):'Tiến độ sẽ hiển thị khi có bài được giao.'
+  body=topics.length?topics.map(t=>`<div class="listitem"><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><span>${esc(progressText(t.progress))}</span></div>`).join(''):'Tiến độ sẽ hiển thị khi có bài được giao.'
  }else{
   body='<p class="hint">Các câu trả lời sai được lưu trên trình duyệt này từ khi có Sổ lỗi sai. Trả lời đúng khi ôn để bỏ câu khỏi sổ.</p>';
   try{
@@ -177,7 +182,7 @@ function studentPage(v){
  return `<div class="sectionhead"><div><span class="subject">Học sinh · ${esc(v.dashboard.username)}</span><h2>${studentSections[page]}</h2></div><button class="btn" data-online="dash">Làm mới</button></div>${body}`
 }
 function studentTask(t){
- return `<div class="listitem"><div><strong>${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${esc(progressText(t.progress))}</p></div><button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button></div>`
+ return `<div class="listitem"><div><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${t.duration?benchDuration(t.duration)+' · ':''}${esc(progressText(t.progress))}</p></div><button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button></div>`
 }
 
 function showGuestLink(v,token){
@@ -263,10 +268,10 @@ function portalPage(){
   inner=`<div class="sectionhead"><div><span class="subject">Gia sư · ${esc(v.dashboard.username)}</span><h2>Lớp của tôi</h2></div></div>
    <form id="createClass"><label class="field">Tên lớp<input name="name" maxlength="100" required placeholder="Ví dụ: Toán lớp 8" value="${esc(v.className||'')}"></label>
    <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
-   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Đề và bài giao</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
+   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Quiz thường</button><button class="btn" data-online="benchmark" data-id="'+esc(c.id)+'">Benchmark</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
   const selected=classes.find(c=>c.id===v.classId);
-  if(selected)inner=v.classView==='results'?classResults(selected):v.classView==='exams'?classExams(v,selected):classRoster(selected,v.accountChoices);
-  else if(['roster','exams','results'].includes(v.classView)){
+  if(selected)inner=v.classView==='results'?classResults(selected):['exams','benchmark'].includes(v.classView)?classExams(v,selected):classRoster(selected,v.accountChoices);
+  else if(['roster','exams','benchmark','results'].includes(v.classView)){
    inner=`<h1>${tutorSections[v.classView]}</h1><section class="panel"><h2>Chọn lớp</h2>${classes.length?classes.map(c=>`<button class="nav" data-online="${v.classView}" data-id="${esc(c.id)}">${ic('book')}${esc(c.name)}</button>`).join(''):'<p>Bạn chưa có lớp nào.</p><button class="btn primary" data-online="class-list">Tạo lớp đầu tiên</button>'}</section>`
   }else if(!v.classView||v.classView==='overview')inner=tutorOverview(classes)+inner;
  }else if(v.dashboard){
@@ -275,7 +280,7 @@ function portalPage(){
  inner+=familyClasses(d);
  if(!d.profiles.length&&!d.memberships?.length)inner+='<p class="hint">Đang chờ gia sư liên kết tài khoản với hồ sơ của con.</p>';
  for(const p of d.profiles){
- inner+='<h3 style="margin:19px 0 8px">'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+esc(progressText(t.progress))+'</p></div></div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
+ inner+='<h3 style="margin:19px 0 8px">'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+(t.benchmark?'Benchmark · ':'')+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+esc(progressText(t.progress))+'</p></div></div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
  }
  inner+='<p class="hint" style="margin-top:12px">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
  }else inner='<p>Đang tải lớp học…</p><button class="btn" data-online="dash">Tải lại</button>';
@@ -283,7 +288,7 @@ function portalPage(){
  if(tutor||v.dashboard?.role==='student'){
   const sections=tutor?tutorSections:studentSections;
   const section=(tutor?v.classView:v.section)||'overview';
-  const icons={overview:'home','class-list':'layers',roster:'users',exams:'book',results:'chart',tasks:'book',progress:'chart',mistakes:'errors'};
+  const icons={overview:'home','class-list':'layers',roster:'users',exams:'book',benchmark:'clock',results:'chart',tasks:'book',progress:'chart',mistakes:'errors'};
   const action=tutor?'tutor-nav':'section',space=tutor?'Không gian gia sư':'Không gian học';
   const nav=Object.entries(sections).map(([id,label])=>`<button class="nav ${id===section?'active':''}" data-online="${action}" data-id="${id}" ${id===section?'aria-current="page"':''}>${ic(icons[id])}${label}</button>`).join('');
   $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${appHeader('data-online="'+action+'" data-id="overview"')}<div class="navgroup">${space.toUpperCase()}</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>${tutor?'Gia sư':'Học sinh'}</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>${space} / ${esc(sections[section])}</div></header><main id="main" class="${tutor?'tutor-main':''}">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
@@ -314,11 +319,17 @@ function portalPage(){
  const upload=$('#uploadExam');
  if(upload){
   const f=upload.elements;
+  const benchmark=v.classView==='benchmark';
+  function parseSelectedExam(raw){
+   const parsed=parseClassExam(raw);
+   if(Boolean(parsed.benchmark)!==benchmark)throw Error(benchmark?'Đề này thuộc mục Quiz thường.':'Hãy mở mục Benchmark để tải đề này.');
+   return parsed
+  }
   if(v.busy)for(const el of f)el.disabled=true;
   f.file.onchange=async()=>{
    const file=f.file.files[0];if(!file)return;
    try{
-    const raw=await file.text();parseClassExam(raw);
+    const raw=await file.text();parseSelectedExam(raw);
     f.questions.value=raw;
     const meta=raw.trimStart().startsWith('{')?JSON.parse(raw):{};
     f.title.value=meta.title||f.title.value||file.name.replace(/\.[^.]+$/,'');
@@ -333,7 +344,7 @@ function portalPage(){
    draft.id=old?.id&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions?old.id:uid();
    v.examDraft=draft;
    return portalWork(v,async()=>{
-    const parsed=parseClassExam(draft.questions);
+    const parsed=parseSelectedExam(draft.questions);
      v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,...parsed});
     v.examDraft=null;toast('Đã lưu đề.')
    })
@@ -398,7 +409,7 @@ document.addEventListener('click',async e=>{
   v.classId=['overview','class-list'].includes(view)?null:selected?.id;
   v.classView=view;if(view==='roster'&&v.classId)return loadChoices();v.examDraft=null;v.message='';portalPage();window.scrollTo(0,0);return
  }
- if(['roster','exams','results','class-list'].includes(op)){
+ if(['roster','exams','benchmark','results','class-list'].includes(op)){
   v.classView=op;v.examDraft=null;v.classId=b.dataset.id||null;if(op==='roster'&&v.classId)return loadChoices();v.message='';portalPage();return
  }
  if(['read_exam','delete_class','delete_exam','withdraw','unlink_parent','remove_student'].includes(op)){
@@ -412,7 +423,7 @@ document.addEventListener('click',async e=>{
   })
  }
  if(op==='mode'){v.signup=!v.signup;v.role=$('#classLogin input:checked').value;v.username=$('#classLogin [name=username]').value;v.message='';portalPage();return}
- if(op==='dash'){if(v.run)v.section='tasks';return loadDashboard(v)}
+ if(op==='dash'){if(v.run)v.section=v.run.benchmark?'benchmark':'tasks';return loadDashboard(v)}
  await portalWork(v,async()=>{
   if(v.dashboard?.role==='student'&&op==='section'&&Object.hasOwn(studentSections,b.dataset.id)){
    if(v.run){v.dashboard=await portalCall(v,'dashboard');v.run=null;v.feedback=null}
@@ -431,7 +442,7 @@ document.addEventListener('click',async e=>{
   if(op==='exit'){
    await portalCall(v,'logout');
    endSession(v);localStorage.removeItem(sessionSlot(v.c)+':identity');v.username='';v.role='student'
-  }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null;if(v.run.benchmark)openBenchmark(v.run,v)}
+  }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null;if(v.run.benchmark){v.section='benchmark';openBenchmark(v.run,v)}}
   else if(op==='pick'){const a=v.run;v.run=await portalCall(v,'answer',{id:a.id,index:a.answered,choice:Number(b.dataset.id)});v.feedback=v.run.feedback;try{rememberAnswer(v,a,v.feedback)}catch{v.message='Đã lưu đáp án trên lớp. Trình duyệt không thể lưu Sổ lỗi sai.'}}
   else if(op==='next')v.feedback=null
  })

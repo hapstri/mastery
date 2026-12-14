@@ -49,15 +49,15 @@ function showGuide(){
  const tutorials=[
   ['student','Học sinh',[
    'Chọn <b>Học sinh</b>. Nếu đây là lần đầu, bấm <b>Tạo tài khoản</b>, đăng ký rồi đăng nhập.',
-   'Cho gia sư biết tên đăng nhập của em để gia sư thêm em vào lớp. Mở <b>Bài được giao</b> để xem các bài cần làm.',
+   'Cho gia sư biết tên đăng nhập của em để gia sư thêm em vào lớp. Mở <b>Bài được giao</b> để làm Quiz hoặc <b>Benchmark</b> để làm bài có giới hạn thời gian.',
    'Chọn <b>Làm bài</b> và trả lời từng câu. Mastery lưu từng đáp án. Nếu dừng giữa chừng, mở lại bài và chọn <b>Tiếp tục</b>.',
    'Xem điểm trong <b>Tiến độ</b>. Mở <b>Sổ lỗi sai</b> trên cùng trình duyệt để ôn lại.'
   ]],
   ['tutor','Gia sư',[
    'Chọn <b>Gia sư</b>, đăng nhập hoặc tạo tài khoản. Vào <b>Quản lý lớp</b>, nhập tên lớp rồi chọn <b>Tạo lớp</b>.',
    'Mở <b>Học sinh và phụ huynh</b>, chọn lớp và chọn tài khoản học sinh rồi bấm <b>Thêm học sinh</b>. Để liên kết gia đình, chọn học sinh trong lớp, chọn tài khoản phụ huynh rồi bấm <b>Liên kết phụ huynh</b>. Nếu tài khoản vừa đăng ký chưa xuất hiện, bấm <b>Làm mới danh sách tài khoản</b>.',
-   'Vào <b>Kho đề và giao bài</b>. Tải tệp TXT, Markdown hoặc JSON, hoặc dán câu hỏi theo hướng dẫn nhập đề. Điền tên đề, môn học rồi bấm <b>Lưu đề</b>.',
-   'Chọn đề, chọn cả lớp hoặc một học sinh rồi bấm <b>Giao bài</b>. Mở <b>Theo dõi kết quả</b> để xem tiến độ và điểm từng em. Bấm <b>Làm mới</b> để cập nhật.'
+   'Vào <b>Quiz thường</b>. Tải tệp TXT, Markdown hoặc JSON, hoặc dán câu hỏi theo hướng dẫn nhập đề. Điền tên đề, môn học rồi bấm <b>Lưu đề</b>.',
+   'Chọn đề và người nhận rồi bấm <b>Giao bài</b>. Với bài có giới hạn thời gian, mở <b>Benchmark</b>, tải đề JSON, lưu rồi chọn <b>Giao Benchmark</b> hoặc <b>Tạo link khách</b>. Mở <b>Theo dõi kết quả</b> để xem tiến độ và điểm từng em. Bấm <b>Làm mới</b> để cập nhật.'
   ]],
   ['parent','Phụ huynh',[
    'Chọn <b>Phụ huynh</b>. Nếu chưa có tài khoản, bấm <b>Tạo tài khoản</b>, đăng ký rồi đăng nhập.',
