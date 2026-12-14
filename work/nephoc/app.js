@@ -44,6 +44,7 @@ function appearanceDialog(){
  theme.onchange=save;accent.oninput=save;
  $('#defaultAccent').onclick=()=>{accent.value='#ff681f';save()}
 }
+const jsonHelp='<button type="button" class="linkbtn" data-a="json-guide">Tạo file JSON bằng AI</button>';
 function showGuide(){
  const role=portal?.dashboard?.role;
  const tutorials=[
@@ -56,6 +57,7 @@ function showGuide(){
   ['tutor','Gia sư',[
    'Chọn <b>Gia sư</b>, đăng nhập hoặc tạo tài khoản. Vào <b>Quản lý lớp</b>, nhập tên lớp rồi chọn <b>Tạo lớp</b>.',
    'Mở <b>Học sinh và phụ huynh</b>, chọn lớp và chọn tài khoản học sinh rồi bấm <b>Thêm học sinh</b>. Để liên kết gia đình, chọn học sinh trong lớp, chọn tài khoản phụ huynh rồi bấm <b>Liên kết phụ huynh</b>. Nếu tài khoản vừa đăng ký chưa xuất hiện, bấm <b>Làm mới danh sách tài khoản</b>.',
+   jsonHelp,
    'Vào <b>Quiz thường</b>. Tải tệp TXT, Markdown hoặc JSON, hoặc dán câu hỏi theo hướng dẫn nhập đề. Điền tên đề, môn học rồi bấm <b>Lưu đề</b>.',
    'Chọn đề và người nhận rồi bấm <b>Giao bài</b>. Với bài có giới hạn thời gian, mở <b>Benchmark</b>, tải đề JSON, lưu rồi chọn <b>Giao Benchmark</b> hoặc <b>Tạo link khách</b>. Mở <b>Theo dõi kết quả</b> để xem tiến độ và điểm từng em. Bấm <b>Làm mới</b> để cập nhật.'
   ]],
@@ -77,6 +79,55 @@ document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a]');if(!el||el.disabled)return;
  const action=el.dataset.a;
  if(action==='appearance'){appearanceDialog();return}
+ if(action==='json-guide'){showJsonGuide(portal?.classView==='benchmark');return}
  if(action==='guide'){showGuide();return}
  if(action==='close'){close();return}
 });
+
+function jsonPrompt(benchmark){
+ const question={text:'Nội dung câu hỏi',options:['Lựa chọn A','Lựa chọn B','Lựa chọn C','Lựa chọn D'],answer:0};
+ const info={title:'Tên đề',subject:'Môn học'};
+ const format=benchmark
+  ? {...info,exam_id:'exam_01',duration_seconds:1200,clusters:[{cluster_id:'c1',skill_tag:'Tên kỹ năng',passage:'Đoạn đọc dùng chung',questions:[{q_id:'q1',tier:1,...question,note:'Lời giải'}]}]}
+  : {...info,questions:[{...question,explanation:'Lời giải'}]};
+ const rules=benchmark
+  ? 'Chia câu hỏi thành các cụm theo kỹ năng. Mỗi cụm có ít nhất một câu. Đặt passage là chuỗi rỗng nếu không có đoạn đọc. Dùng mã c1, c2… cho cluster_id và q1, q2… cho q_id, duy nhất trong toàn đề. Dùng tier là số nguyên 1, 2 hoặc 3 theo độ khó tăng dần. Đổi thời lượng sang số giây nguyên dương trong duration_seconds. Viết lời giải trong note.'
+  : 'Mỗi câu phải có trường explanation chứa lời giải ngắn gọn.';
+ return `Hãy soạn đề ${benchmark?'Benchmark':'Quiz'} cho Mastery theo yêu cầu sau.
+Môn và lớp: [môn học, lớp]
+Chủ đề hoặc tài liệu nguồn: [chủ đề hoặc nội dung đính kèm]
+Số câu: [số câu]${benchmark?'\nThời lượng: [số phút] phút':''}
+Mỗi câu có 4 lựa chọn khác nhau, đúng duy nhất một đáp án. Dùng số nguyên cho answer theo thứ tự A=0, B=1, C=2, D=3. Tự giải lại từng câu để kiểm tra đáp án và lời giải.
+${rules}
+Thay nội dung minh họa bằng đề thật. Giữ đúng tên trường và kiểu dữ liệu. Xuất tệp .json UTF-8 tải được. Nếu chỉ trả lời bằng văn bản, chỉ xuất JSON hợp lệ, không kèm Markdown hay lời dẫn.
+${JSON.stringify(format,null,2)}`
+}
+function showJsonGuide(benchmark){
+ dialog('Tạo file JSON bằng AI',`<label class="field">Loại đề<select id="promptKind"><option value="quiz">Quiz thường</option><option value="benchmark">Benchmark</option></select></label>
+ <p>1. Sao chép câu lệnh dưới đây và dán vào ChatGPT hoặc công cụ AI bạn dùng. Thay các phần trong ngoặc vuông bằng yêu cầu của bạn. Nếu đã có đề, hãy đính kèm đề gốc.</p>
+ <label class="field">Câu lệnh cho AI<textarea id="examPrompt" readonly rows="7"></textarea></label>
+ <button class="btn primary" id="copyPrompt">Sao chép câu lệnh</button>
+ <p role="status" id="copyStatus"></p>
+ <p>2. Tải file AI tạo về máy. Nếu AI trả về văn bản, sao chép từ dấu <b>{</b> đầu tiên đến dấu <b>}</b> cuối cùng. Lưu dưới dạng văn bản UTF-8 với tên <b>de.json</b> hoặc dán thẳng vào ô <b>Câu hỏi</b>.</p>
+ <p>3. Trong <b id="targetKind"></b>, chọn lớp rồi chọn <b>Nhập đề từ tệp</b>. Kiểm tra tên đề, môn học, đáp án và lời giải trước khi bấm <b>Lưu đề</b>. Nếu Mastery báo lỗi, gửi thông báo lỗi cùng JSON cho AI để sửa.</p>`);
+ const kind=$('#promptKind'),prompt=$('#examPrompt'),status=$('#copyStatus');
+ kind.value=benchmark?'benchmark':'quiz';
+ function updatePrompt(){
+  prompt.value=jsonPrompt(kind.value==='benchmark');
+  prompt.scrollTop=0;
+  $('#targetKind').textContent=kind.selectedOptions[0].textContent;
+  status.textContent=''
+ }
+ kind.onchange=updatePrompt;
+ updatePrompt();
+ $('#copyPrompt').onclick=async()=>{
+  try{
+   await navigator.clipboard.writeText(prompt.value);
+   status.textContent='Đã sao chép. Hãy dán vào công cụ AI.'
+  }catch{
+   prompt.focus();prompt.select();
+   status.textContent='Đã chọn câu lệnh. Hãy dùng lệnh Sao chép trên thiết bị.'
+  }
+ };
+ dia.scrollTop=0
+}

@@ -117,3 +117,5 @@ main.guest-main{max-width:none;margin:0;padding:clamp(1rem,3vw,3rem)}
  .guest-index,.guest-content{width:100%}
  .guest-index{position:static;order:-1;max-height:9rem}
 }
+
+#dialogBody:has(#examPrompt) p{line-height:1.65;margin:14px 0}#copyStatus:empty{display:none}

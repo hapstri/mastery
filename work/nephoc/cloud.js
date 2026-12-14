@@ -125,7 +125,7 @@ function classExams(v,c){
  const draft=v.examDraft||{},students=c.students||[];
  const formats=benchmark?'.json':'.txt,.md,.json';
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
-  <h3>${benchmark?'Thêm đề Benchmark':'Thêm đề Quiz'}</h3><form id="uploadExam">
+  <h3>${benchmark?'Thêm đề Benchmark':'Thêm đề Quiz'}</h3>${jsonHelp}<form id="uploadExam">
   <label class="field">Nhập đề từ tệp (${formats})<input name="file" type="file" accept="${formats}"></label>
   ${field('Tên đề','title',draft.title)}${field('Môn học','subject',draft.subject)}
   <label class="field">Câu hỏi<textarea name="questions" rows="6" required>${esc(draft.questions||'')}</textarea></label>
