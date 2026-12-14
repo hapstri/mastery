@@ -31,7 +31,6 @@ async function rpc(c,name,args){
  return data
 }
 function progressText(a){if(a?.benchmark)return a.done?benchmarkScore(a):'Đang làm Benchmark';return !a?'Chưa làm':a.done?'Hoàn thành · '+a.score+'/10':'Đang làm · '+a.answered+'/'+a.total}
-const classRoute=()=>/^#lop(?:\?|$)/.test(location.hash);
 let portal=null;
 function portalConfig(){
  const params=new URLSearchParams(location.hash.split('?')[1]);
@@ -75,13 +74,14 @@ function initPortal(){
  catch{v.message='Liên kết lớp chưa hợp lệ. Hãy mở liên kết do gia sư gửi.'}
  if(v.session&&!resumeClassBenchmark(v))queueMicrotask(()=>loadDashboard(v))
 }
-document.addEventListener('click',e=>{
- const choice=e.target.closest('[data-mode]');
- if(!choice||choice.getAttribute('aria-pressed')==='true')return;
- const online=choice.dataset.mode==='online';
- go(online?'lop':'home')
+$('.skip').addEventListener('click',event=>{
+ event.preventDefault();
+ const main=$('#main');
+ main.tabIndex=-1;
+ main.focus()
 });
-function active(v){return portal===v&&classRoute()&&v.hash===location.hash}
+window.addEventListener('hashchange',()=>{close();portalPage();window.scrollTo(0,0)});
+function active(v){return portal===v&&v.hash===location.hash}
 const studentSections={overview:'Tổng quan',tasks:'Bài được giao',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
 
 function notebookKey(v){
@@ -125,8 +125,8 @@ function classExams(v,c){
   <h3>Thêm đề</h3><form id="uploadExam">
   <label class="field">Nhập đề từ tệp (.txt, .md, .json)<input name="file" type="file" accept=".txt,.md,.json"></label>
   ${field('Tên đề','title',draft.title)}${field('Môn học','subject',draft.subject)}
-  <label class="field">Câu hỏi<textarea name="questions" rows="6" required placeholder="${esc(example)}">${esc(draft.questions||'')}</textarea></label>
-  <details><summary>Xem mẫu đề</summary><pre class="mono">${esc(example)}</pre><p>Tách các câu bằng một dòng trống.</p></details>
+  <label class="field">Câu hỏi<textarea name="questions" rows="6" required>${esc(draft.questions||'')}</textarea></label>
+  <details><summary>Hướng dẫn nhập đề</summary><p>Viết câu hỏi trên một dòng, sau đó ghi lần lượt A., B., C., D. trên bốn dòng riêng. Dòng tiếp theo ghi “Đáp án:” và chữ cái đúng. Tách các câu bằng một dòng trống.</p></details>
   <button class="btn primary">Lưu đề</button></form>
   <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span>${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
   ${students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select></label>
@@ -243,7 +243,7 @@ function guestPage(v){
 function portalPage(){
  initPortal();const v=portal;
  if(Object.hasOwn(v,'guest')){guestPage(v);return}
- const welcome='<div class="class-intro">'+modeHeader(true)+'<h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?.role==='tutor'?'Tạo và xem các lớp bạn phụ trách.':v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
+ const welcome='<div class="class-intro">'+appHeader()+'<h1>'+(v.dashboard?.role==='student'?'Không gian học sinh':'Lớp trực tuyến')+'</h1><p>'+(v.dashboard?.role==='student'?esc(v.dashboard.profiles.map(p=>p.name).join(', ')):v.session?.role==='tutor'?'Tạo và xem các lớp bạn phụ trách.':v.session?'Bài học và tiến độ của gia đình.':'Chọn vai trò để đăng nhập hoặc tạo tài khoản.')+'</p></div>';
  let inner='';
  if(!v.session){
  inner='<form id="classLogin"><fieldset class="rolepicker"><legend>Vai trò của bạn</legend>'+[['student','Học sinh','book'],['parent','Phụ huynh','users'],['tutor','Gia sư','layers']].map(([r,n,i])=>'<label><input type="radio" name="role" value="'+r+'" '+(v.role===r?'checked':'')+'>'+ic(i)+n+'</label>').join('')+'</fieldset><label class="field">Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="'+esc(v.username||'')+'" required></label><label class="field">Mật khẩu<input name="password" type="password" autocomplete="'+(v.signup?'new-password':'current-password')+'" minlength="'+(v.signup?8:1)+'"  required></label>'+(v.signup?'':'<label class="check"><input type="checkbox" name="remember" '+(v.remember?'checked':'')+'>Duy trì đăng nhập trên thiết bị này</label>')+'<div class="dialogend"><button type="button" class="linkbtn" data-online="mode">'+(v.signup?'Đã có tài khoản':'Tạo tài khoản')+'</button><button class="btn primary" '+(v.busy?'disabled':'')+'>'+(v.signup?'Đăng ký':'Đăng nhập')+'</button></div></form>'
@@ -286,7 +286,7 @@ function portalPage(){
   const icons={overview:'home','class-list':'layers',roster:'users',exams:'book',results:'chart',tasks:'book',progress:'chart',mistakes:'errors'};
   const action=tutor?'tutor-nav':'section',space=tutor?'Không gian gia sư':'Không gian học';
   const nav=Object.entries(sections).map(([id,label])=>`<button class="nav ${id===section?'active':''}" data-online="${action}" data-id="${id}" ${id===section?'aria-current="page"':''}>${ic(icons[id])}${label}</button>`).join('');
-  $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${modeHeader(true,'data-online="'+action+'" data-id="overview"')}<div class="navgroup">${space.toUpperCase()}</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>${tutor?'Gia sư':'Học sinh'}</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>${space} / ${esc(sections[section])}</div></header><main id="main" class="${tutor?'tutor-main':''}">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
+  $('#app').innerHTML=`<div class="frame"><button id="scrim" aria-label="Đóng menu" data-online="menu"></button><aside>${appHeader('data-online="'+action+'" data-id="overview"')}<div class="navgroup">${space.toUpperCase()}</div>${nav}<div class="bottom"><button class="nav" data-online="exit">Đăng xuất</button><div class="profile"><strong>${esc(v.dashboard.username)}</strong><small>${tutor?'Gia sư':'Học sinh'}</small></div></div></aside><div class="content"><header class="topbar"><div class="crumb"><button class="iconbtn mobilenav" aria-label="Mở menu" data-online="menu">${ic('menu')}</button>${space} / ${esc(sections[section])}</div></header><main id="main" class="${tutor?'tutor-main':''}">${inner}<p class="err" role="alert" id="classMessage">${esc(v.message)}</p></main></div></div>`;
   paint()
  }else $('#app').innerHTML='<main id="main" class="classroom">'+welcome+'<div class="panel">'+inner+'<p class="err" role="alert" id="classMessage">'+esc(v.message)+'</p></div><div class="class-footer">'+(v.session?'<button class="linkbtn" data-online="exit">Đăng xuất</button>':'')+'</div></main>';
  if(v.busy)document.querySelectorAll('[data-online], [data-roster] input, [data-roster] select, [data-roster] button').forEach(b=>b.disabled=true);
@@ -372,7 +372,7 @@ async function portalWork(v,fn){
 }
 async function loadDashboard(v){await portalWork(v,async()=>{v.dashboard=await portalCall(v,'dashboard');v.run=null;v.feedback=null})}
 document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-online]');if(!b||b.disabled||!classRoute())return;
+ const b=e.target.closest('[data-online]');if(!b||b.disabled)return;
  const v=portal,op=b.dataset.online;
  if(op==='share_benchmark'||op==='close_guest_link'){
   if(op==='close_guest_link'&&!confirm('Đóng link cho lượt mới? Học sinh đã bắt đầu vẫn có thể nộp bài.'))return;
@@ -437,7 +437,7 @@ document.addEventListener('click',async e=>{
  })
 });
 window.addEventListener('storage',e=>{
- if(!classRoute()||!portal?.c||!portal.remember||e.key!==sessionSlot(portal.c))return;
+ if(!portal?.c||!portal.remember||e.key!==sessionSlot(portal.c))return;
  portal=null;portalPage()
 });
 setInterval(()=>{
@@ -445,5 +445,4 @@ setInterval(()=>{
  const role=portal.dashboard?.role;
  if(role==='parent'||(role==='tutor'&&portal.classView==='results'))loadDashboard(portal)
 },20000);
-// Direct class links also work on browsers that disable local IndexedDB.
-if(classRoute())portalPage();
+portalPage();
