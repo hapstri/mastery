@@ -119,3 +119,11 @@ main.guest-main{max-width:none;margin:0;padding:clamp(1rem,3vw,3rem)}
 }
 
 #dialogBody:has(#examPrompt) p{line-height:1.65;margin:14px 0}#copyStatus:empty{display:none}
+
+.slides{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);margin:14px 0}
+dialog:has(.slides){width:min(1040px,96vw)}
+.theory-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;margin-top:10px}
+.lesson-quiz{max-width:850px;margin:18px 0}
+.lesson-quiz>.btn{margin-top:18px}
+.lesson-quiz .option.chosen{box-shadow:inset 5px 0 var(--accent)}
+.lesson-quiz .option.correct{background:color-mix(in srgb,#37bc76 20%,var(--panel))}

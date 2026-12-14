@@ -82,7 +82,7 @@ $('.skip').addEventListener('click',event=>{
 });
 window.addEventListener('hashchange',()=>{close();portalPage();window.scrollTo(0,0)});
 function active(v){return portal===v&&v.hash===location.hash}
-const studentSections={overview:'Tổng quan',tasks:'Bài được giao',benchmark:'Benchmark',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
+const studentSections={overview:'Tổng quan',tasks:'Chuyên đề',benchmark:'Benchmark',progress:'Tiến độ',mistakes:'Sổ lỗi sai'};
 
 function notebookKey(v){
  return JSON.stringify(['mastery-mistakes',v.c.url,v.dashboard.username,v.dashboard.profiles[0]?.id])
@@ -112,12 +112,56 @@ function classResults(c){
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><div class="sectionhead"><div><span class="subject">${esc(c.name)}</span><h2>Kết quả học tập</h2></div><button class="btn" data-online="dash">Làm mới</button></div>`+
  (c.exams.length?c.exams.map(e=>`<section><h3>${e.benchmark?'Benchmark · ':''}${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${(r.reports||[]).map(b=>reportButtons(b.id,b.at)).join('')}${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):(e.guests?.length?'':'<p>Chưa giao bài.</p>')}${(e.guests||[]).map(g=>`<div class="listitem"><div><strong>${esc(g.name)}</strong> · Khách<p>${esc(benchmarkScore(g.progress))}</p></div>${reportButtons(g.progress.id,g.progress.updated)}</div>`).join('')}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
 }
-const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Quiz thường',benchmark:'Benchmark',results:'Theo dõi kết quả'};
+const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Chuyên đề',benchmark:'Benchmark',results:'Theo dõi kết quả'};
 function tutorOverview(classes){
  const students=new Set(classes.flatMap(c=>(c.students||[]).map(s=>s.id)));
  const counts=[['Lớp đang dạy',classes.length],['Học sinh',students.size],['Đề trong các lớp',classes.reduce((n,c)=>n+(c.exams||[]).length,0)]];
  return `<section class="feature"><div class="featurebody"><div class="featuretext"><h1>Không gian gia sư</h1></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>
   <div class="statgrid">${counts.map(([label,n])=>`<div class="stat"><span class="statname">${label}</span><strong>${n}</strong></div>`).join('')}</div>`
+}
+function slideLink(value){
+ if(!value)return '';
+ const match=value.trim().match(/^https:\/\/(?:www\.)?canva\.com\/(design\/[\w-]+(?:\/[\w-]+)?\/view)\/?(?:[?#].*)?$/i);
+ if(!match)throw Error('Hãy dán link xem slide Canva dạng canva.com/design/…/view. Trong Canva, chọn Chia sẻ và cấp quyền xem.');
+ return 'https://www.canva.com/'+match[1]
+}
+function theoryFields(data){
+ return `<label class="field">Nội dung lý thuyết<textarea name="theory" rows="4" placeholder="Kiến thức cần nhớ, công thức hoặc ví dụ">${esc(data.theory)}</textarea></label>
+ <label class="field">Link xem slide Canva<input type="url" name="slides" value="${esc(data.slides)}" placeholder="https://www.canva.com/design/…/view"></label>
+ <p class="hint">Trong Canva, chia sẻ liên kết công khai cho phép xem. Bạn có thể để trống cả hai ô.</p>`
+}
+function hasTheory(t){return t&&!t.benchmark&&(t.theory||t.slides)}
+function theoryButton(t){
+ return hasTheory(t)?`<button class="btn" data-online="theory" data-id="${esc(t.id)}">Lý thuyết</button>`:''
+}
+function showTheory(t){
+ const link=slideLink(t.slides);
+ dialog(t.title,`<h3>Lý thuyết</h3><p class="theory-text">${esc(t.theory)}</p>
+ ${link?`<iframe class="slides" title="Slide Canva" src="${esc(link)}?embed" allowfullscreen></iframe>
+ <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Mở trên Canva ↗</a>`:''}
+ <div class="dialogend"><button class="btn primary" data-a="close">Đóng</button></div>`)
+}
+function lessonQuiz(v){
+ const a=v.run,fb=v.feedback;
+ const topic=v.dashboard.profiles.flatMap(p=>p.topics).find(t=>t.id===a.topic);
+ const back='<button class="btn" data-online="dash">Về danh sách chuyên đề</button>';
+ if(a.done&&!fb)return `<section class="panel"><h2>${esc(a.title)}</h2><h3>Kết quả: ${esc(a.score)}/10</h3>${back}</section>`;
+ const question=fb?v.previousQuestion:a.question;
+ const index=fb?fb.index:a.answered;
+ const selected=fb?fb.choice:v.choice;
+ const options=question.options.map((option,i)=>{
+  const chosen=selected===i;
+  const style=fb?(i===fb.answer?'correct':chosen?'wrong':''):chosen?'chosen':'';
+  return `<button class="option ${style}" data-online="pick" data-id="${i}" aria-pressed="${chosen}" ${fb?'disabled':''}><span class="optletter">${'ABCD'[i]}</span>${esc(option)}${fb&&chosen?' · Bạn chọn':''}</button>`
+ }).join('');
+ const result=fb?`<div class="feedback" role="status"><strong>${fb.choice===fb.answer?'Chính xác.':'Chưa đúng.'} Đáp án ${'ABCD'[fb.answer]} · ${esc(fb.options[fb.answer])}</strong><p class="theory-text">${esc(fb.explanation||'Câu này chưa có lời giải.')}</p></div>
+ <button class="btn primary" data-online="next">${a.done?'Xem kết quả':'Câu tiếp theo'}</button>`:
+ `<button class="btn primary" data-online="submit-answer" ${selected==null?'disabled':''}>Gửi đáp án</button>`;
+ return `<div class="sectionhead"><h2>${esc(a.title)}</h2>${theoryButton(topic)}</div>
+ <section class="panel lesson-quiz"><span class="subject">Kiểm tra · Câu ${index+1}/${a.total}</span>
+ <div class="progress"><i style="width:${100*a.answered/a.total}%"></i></div>
+ <h3 class="question">${esc(question.text)}</h3><div class="options">${options}</div>${result}</section>
+ <div class="actions">${back}</div>`
 }
 function classExams(v,c){
  const benchmark=v.classView==='benchmark';
@@ -125,13 +169,14 @@ function classExams(v,c){
  const draft=v.examDraft||{},students=c.students||[];
  const formats=benchmark?'.json':'.txt,.md,.json';
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
-  <h3>${benchmark?'Thêm đề Benchmark':'Thêm đề Quiz'}</h3>${jsonHelp}<form id="uploadExam">
+  <h3>${benchmark?'Thêm đề Benchmark':'Thêm chuyên đề'}</h3>${jsonHelp}<form id="uploadExam">
   <label class="field">Nhập đề từ tệp (${formats})<input name="file" type="file" accept="${formats}"></label>
   ${field('Tên đề','title',draft.title)}${field('Môn học','subject',draft.subject)}
+  ${benchmark?'':`<h3>Lý thuyết</h3>${theoryFields(draft)}<h3>Kiểm tra</h3>`}
   <label class="field">Câu hỏi<textarea name="questions" rows="6" required>${esc(draft.questions||'')}</textarea></label>
   ${benchmark?'<p class="hint">Dùng đề JSON có mã đề, thời lượng và các cụm câu hỏi. Sau khi lưu, bạn có thể giao trong lớp hoặc tạo link khách.</p>':'<details><summary>Hướng dẫn nhập đề</summary><p>Viết câu hỏi trên một dòng, sau đó ghi lần lượt A., B., C., D. trên bốn dòng riêng. Dòng tiếp theo ghi “Đáp án:” và chữ cái đúng. Tách các câu bằng một dòng trống.</p></details>'}
-  <button class="btn primary">Lưu đề</button></form>
-  <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span>${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
+  <button class="btn primary">${benchmark?'Lưu đề':'Lưu chuyên đề'}</button></form>
+  <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span>${!benchmark?manageButton('edit-theory','Sửa lý thuyết',`data-exam="${esc(e.id)}"`):''}${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
   ${students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select></label>
   <label class="field">Giao cho<select name="recipient"><option value="all">Cả lớp (${students.length} học sinh hiện tại)</option>${students.map(st=>`<option value="${esc(st.id)}">${esc(st.username)}</option>`).join('')}</select></label>
   <button class="btn primary">${benchmark?'Giao Benchmark':'Giao bài'}</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
@@ -160,12 +205,12 @@ function studentPage(v){
   const counts=[['Được giao',topics.length],['Đang làm',topics.filter(t=>t.progress&&!t.progress.done).length],['Hoàn thành',topics.filter(t=>t.progress?.done).length]];
   body='<div class="statgrid">'+counts.map(([name,n])=>`<div class="stat"><span class="statname">${name}</span><strong>${n}</strong></div>`).join('')+'</div>';
   const next=topics.find(t=>t.progress&&!t.progress.done)||topics.find(t=>!t.progress);
-  if(next)body=`<section class="feature"><div class="featureline"><span>${next.benchmark?'Benchmark':next.progress?'Đang làm':'Bài được giao'}</span><span>${esc(next.subject)}</span></div><div class="featurebody"><div class="featuretext"><h2>${esc(next.title)}</h2><p>${esc(progressText(next.progress))} · ${next.total} câu hỏi</p><button class="btn ink" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>`+body;
+  if(next)body=`<section class="feature"><div class="featureline"><span>${next.benchmark?'Benchmark':next.progress?'Đang làm':'Bài được giao'}</span><span>${esc(next.subject)}</span></div><div class="featurebody"><div class="featuretext"><h2>${esc(next.title)}</h2><p>${esc(progressText(next.progress))} · ${next.total} câu hỏi</p>${theoryButton(next)} <button class="btn ink" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div><div class="art"><svg aria-hidden="true" data-art="wire" viewBox="0 0 320 224"></svg></div></div></section>`+body;
   else body+=topics.length?'Bạn đã hoàn thành các bài được giao.':'Chưa có bài được giao.'
  }else if(page==='tasks'||page==='benchmark'){
   const benchmark=page==='benchmark';
   const assigned=topics.filter(t=>Boolean(t.benchmark??t.progress?.benchmark)===benchmark);
-  body=assigned.map(studentTask).join('')||(benchmark?'Chưa có Benchmark được giao.':'Chưa có Quiz được giao.')
+  body=assigned.map(studentTask).join('')||(benchmark?'Chưa có Benchmark được giao.':'Chưa có chuyên đề được giao.')
  }else if(page==='progress'){
   body=topics.length?topics.map(t=>`<div class="listitem"><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><span>${esc(progressText(t.progress))}</span></div>`).join(''):'Tiến độ sẽ hiển thị khi có bài được giao.'
  }else{
@@ -182,7 +227,7 @@ function studentPage(v){
  return `<div class="sectionhead"><div><span class="subject">Học sinh · ${esc(v.dashboard.username)}</span><h2>${studentSections[page]}</h2></div><button class="btn" data-online="dash">Làm mới</button></div>${body}`
 }
 function studentTask(t){
- return `<div class="listitem"><div><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${t.duration?benchDuration(t.duration)+' · ':''}${esc(progressText(t.progress))}</p></div><button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button></div>`
+ return `<div class="listitem"><div><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${t.duration?benchDuration(t.duration)+' · ':''}${esc(progressText(t.progress))}</p></div>${theoryButton(t)}<button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button></div>`
 }
 
 function showGuestLink(v,token){
@@ -255,12 +300,7 @@ function portalPage(){
  }else if(v.run?.benchmark){
  inner=benchmarkPage(v.run);
  }else if(v.run){
- const a=v.run,fb=v.feedback;
- inner='<div class="sectionhead"><h2>'+esc(a.title)+'</h2><span class="pill">'+a.answered+'/'+a.total+'</span></div>';
- if(fb)inner+='<div class="feedback"><strong>'+(fb.choice===fb.answer?'Chính xác.':'Đáp án đúng: '+esc(fb.options[fb.answer])+'.')+'</strong> '+esc(fb.explanation)+'</div><div class="dialogend"><button class="btn primary" data-online="next">'+(a.done?'Xem kết quả':'Câu tiếp theo')+'</button></div>';
- else if(a.done)inner+='<h3>Kết quả: '+esc(a.score)+'/10</h3>';
- else inner+='<h3 class="question">'+esc(a.question.text)+'</h3><div class="options">'+a.question.options.map((o,i)=>'<button class="option" data-online="pick" data-id="'+i+'"><span class="optletter">'+'ABCD'[i]+'</span>'+esc(o)+'</button>').join('')+'</div><p class="hint" style="margin-top:10px">Chọn một đáp án để gửi và chấm điểm.</p>';
- inner+='<div class="actions" style="margin-top:18px"><button class="btn" data-online="dash">Về danh sách bài</button></div>'
+ inner=lessonQuiz(v);
  }else if(v.dashboard?.role==='student'){
  inner=studentPage(v)+((v.section||'overview')==='overview'?familyClasses(v.dashboard):'')
  }else if(v.dashboard?.role==='tutor'){
@@ -268,7 +308,7 @@ function portalPage(){
   inner=`<div class="sectionhead"><div><span class="subject">Gia sư · ${esc(v.dashboard.username)}</span><h2>Lớp của tôi</h2></div></div>
    <form id="createClass"><label class="field">Tên lớp<input name="name" maxlength="100" required placeholder="Ví dụ: Toán lớp 8" value="${esc(v.className||'')}"></label>
    <div class="dialogend"><button class="btn primary" ${v.busy?'disabled':''}>Tạo lớp</button></div></form>
-   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Quiz thường</button><button class="btn" data-online="benchmark" data-id="'+esc(c.id)+'">Benchmark</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
+   ${classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Chuyên đề</button><button class="btn" data-online="benchmark" data-id="'+esc(c.id)+'">Benchmark</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>'}`;
   const selected=classes.find(c=>c.id===v.classId);
   if(selected)inner=v.classView==='results'?classResults(selected):['exams','benchmark'].includes(v.classView)?classExams(v,selected):classRoster(selected,v.accountChoices);
   else if(['roster','exams','benchmark','results'].includes(v.classView)){
@@ -322,7 +362,7 @@ function portalPage(){
   const benchmark=v.classView==='benchmark';
   function parseSelectedExam(raw){
    const parsed=parseClassExam(raw);
-   if(Boolean(parsed.benchmark)!==benchmark)throw Error(benchmark?'Đề này thuộc mục Quiz thường.':'Hãy mở mục Benchmark để tải đề này.');
+   if(Boolean(parsed.benchmark)!==benchmark)throw Error(benchmark?'Đề này thuộc mục Chuyên đề.':'Hãy mở mục Benchmark để tải đề này.');
    return parsed
   }
   if(v.busy)for(const el of f)el.disabled=true;
@@ -339,13 +379,14 @@ function portalPage(){
   };
   upload.onsubmit=e=>{
    e.preventDefault();
-   const draft={title:f.title.value.trim(),subject:f.subject.value.trim(),questions:f.questions.value};
+   const draft={title:f.title.value.trim(),subject:f.subject.value.trim(),questions:f.questions.value,theory:f.theory?.value.trim()||'',slides:f.slides?.value.trim()||''};
    const old=v.examDraft;
-   draft.id=old?.id&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions?old.id:uid();
+   draft.id=old?.id&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions&&old.theory===draft.theory&&old.slides===draft.slides?old.id:uid();
    v.examDraft=draft;
    return portalWork(v,async()=>{
+    if((draft.theory||draft.slides)&&!v.dashboard.supports_theory)throw Error('Máy chủ chưa hỗ trợ lưu lý thuyết. Hãy liên hệ quản trị viên cập nhật Mastery.');
     const parsed=parseSelectedExam(draft.questions);
-     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,...parsed});
+     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,theory:draft.theory,slides:slideLink(draft.slides),...parsed});
     v.examDraft=null;toast('Đã lưu đề.')
    })
   }
@@ -385,6 +426,37 @@ async function loadDashboard(v){await portalWork(v,async()=>{v.dashboard=await p
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-online]');if(!b||b.disabled)return;
  const v=portal,op=b.dataset.online;
+ if(op==='theory'){
+  const t=v.dashboard.profiles.flatMap(p=>p.topics).find(t=>t.id===b.dataset.id);
+  if(hasTheory(t))showTheory(t);
+  return
+ }
+ if(op==='edit-theory'){
+  const item=v.dashboard.classes.find(c=>c.id===v.classId).exams.find(e=>e.id===b.dataset.exam);
+  dialog(item.title,`<form id="editTheory">${theoryFields(item)}<p class="err" role="alert"></p><button class="btn primary">Lưu lý thuyết</button></form>`);
+  const form=$('#editTheory');
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const save=form.querySelector('button');save.disabled=true;
+   try{
+    const data=Object.fromEntries(new FormData(form));
+    data.slides=slideLink(data.slides);
+    const dashboard=await portalCall(v,'update_theory',{...data,class_id:v.classId,exam_id:item.id});
+    if(active(v)){v.dashboard=dashboard;if(form.isConnected)close();portalPage();toast('Đã lưu lý thuyết.')}
+   }catch(error){form.querySelector('.err').textContent=error.message}
+   finally{save.disabled=false}
+  };
+  return
+ }
+ if(op==='pick'){
+  v.choice=Number(b.dataset.id);
+  for(const option of document.querySelectorAll('[data-online=pick]')){
+   option.classList.toggle('chosen',option===b);
+   option.setAttribute('aria-pressed',String(option===b))
+  }
+  $('[data-online=submit-answer]').disabled=false;
+  return
+ }
  if(op==='share_benchmark'||op==='close_guest_link'){
   if(op==='close_guest_link'&&!confirm('Đóng link cho lượt mới? Học sinh đã bắt đầu vẫn có thể nộp bài.'))return;
   return portalWork(v,async()=>{
@@ -417,7 +489,7 @@ document.addEventListener('click',async e=>{
   return portalWork(v,async()=>{
    const data=await portalCall(v,op,{class_id:v.classId,exam_id:b.dataset.exam,student_id:b.dataset.student,username:b.dataset.username});
    if(op==='read_exam'){
-    v.examDraft={title:data.title+' (bản sao)',subject:data.subject,questions:JSON.stringify(data.benchmark?benchmarkSource(data):data.questions,null,2)};
+    v.examDraft={theory:data.theory,slides:data.slides,title:data.title+' (bản sao)',subject:data.subject,questions:JSON.stringify(data.benchmark?benchmarkSource(data):data.questions,null,2)};
     toast('Có thể chỉnh sửa rồi lưu thành đề mới.');window.scrollTo(0,0)
    }else{v.dashboard=data;if(op==='delete_class')v.classId=null;toast('Đã cập nhật.')}
   })
@@ -442,9 +514,16 @@ document.addEventListener('click',async e=>{
   if(op==='exit'){
    await portalCall(v,'logout');
    endSession(v);localStorage.removeItem(sessionSlot(v.c)+':identity');v.username='';v.role='student'
-  }else if(op==='start'){v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null;if(v.run.benchmark){v.section='benchmark';openBenchmark(v.run,v)}}
-  else if(op==='pick'){const a=v.run;v.run=await portalCall(v,'answer',{id:a.id,index:a.answered,choice:Number(b.dataset.id)});v.feedback=v.run.feedback;try{rememberAnswer(v,a,v.feedback)}catch{v.message='Đã lưu đáp án trên lớp. Trình duyệt không thể lưu Sổ lỗi sai.'}}
-  else if(op==='next')v.feedback=null
+  }else if(op==='start'){v.choice=null;v.run=await portalCall(v,'start',{topic:b.dataset.id});v.feedback=null;if(v.run.benchmark){v.section='benchmark';openBenchmark(v.run,v)}}
+  else if(op==='submit-answer'&&v.choice!=null&&!v.feedback){
+   const attempt=v.run;
+   v.previousQuestion=attempt.question;
+   v.run=await portalCall(v,'answer',{id:attempt.id,index:attempt.answered,choice:v.choice});
+   v.feedback=v.run.feedback;
+   try{rememberAnswer(v,attempt,v.feedback)}
+   catch{v.message='Đã lưu đáp án trên lớp. Trình duyệt không thể lưu Sổ lỗi sai.'}
+  }
+  else if(op==='next'){v.feedback=null;v.choice=null;v.previousQuestion=null}
  })
 });
 window.addEventListener('storage',e=>{

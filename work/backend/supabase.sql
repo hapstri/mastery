@@ -86,6 +86,8 @@ alter table nh_private.attempts enable row level security;
 drop function if exists public.nh_owner(text,text,jsonb);
 drop function if exists nh_private.rotate_owner_key();
 
+alter table nh_private.class_exams add column if not exists theory text not null default '';
+alter table nh_private.class_exams add column if not exists slides text not null default '';
 alter table nh_private.class_exams add column if not exists benchmark jsonb;
 alter table nh_private.attempts add column if not exists benchmark jsonb;
 create table if not exists nh_private.benchmark_submissions (
@@ -247,6 +249,9 @@ begin
     where b.attempt_id=(p_data->>'id')::uuid and tc.tutor_id=a.id;
    if not found then raise exception 'Báo cáo không khả dụng.'; end if;
    return result;
+  elsif p_op in ('upload_exam','update_theory') and coalesce(p_data->>'slides','')<>''
+   and (p_data->>'slides') !~ '^https://www[.]canva[.]com/design/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?/view$'
+   then raise exception 'Link xem Canva không hợp lệ.';
   elsif p_op='create_class' then
    if jsonb_typeof(p_data->'name') is distinct from 'string' or length(btrim(p_data->>'name')) not between 1 and 100
     then raise exception 'Nhập tên lớp từ 1 đến 100 ký tự.'; end if;
@@ -296,11 +301,11 @@ begin
       or exists(select 1 from jsonb_array_elements(p_data->'questions') x group by x->>'q_id' having count(*)>1)
       then raise exception 'Định dạng Benchmark không hợp lệ.'; end if;
     end if;
-    insert into class_exams(id,class_id,title,subject,questions,benchmark)
-    values(exam_key,target_class,btrim(p_data->>'title'),btrim(p_data->>'subject'),p_data->'questions',p_data->'benchmark')
+    insert into class_exams(id,class_id,title,subject,questions,benchmark,theory,slides)
+    values(exam_key,target_class,btrim(p_data->>'title'),btrim(p_data->>'subject'),p_data->'questions',p_data->'benchmark',coalesce(p_data->>'theory',''),coalesce(p_data->>'slides',''))
     on conflict(id) do nothing;
     if not exists(select 1 from class_exams where id=exam_key and class_id=target_class and questions=p_data->'questions'
-     and benchmark is not distinct from (p_data->'benchmark') and title=btrim(p_data->>'title') and subject=btrim(p_data->>'subject')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
+     and theory=coalesce(p_data->>'theory','') and slides=coalesce(p_data->>'slides','') and benchmark is not distinct from (p_data->'benchmark') and title=btrim(p_data->>'title') and subject=btrim(p_data->>'subject')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
    else
     if not exists(select 1 from class_exams where id=exam_key and class_id=target_class)
      then raise exception 'Đề không thuộc lớp này.'; end if;
@@ -310,7 +315,7 @@ begin
     insert into exam_recipients select target_class,exam_key,student_id from class_students where class_id=target_class
      and (p_data->>'recipient'='all' or student_id::text=p_data->>'recipient') on conflict do nothing;
    end if;
-  elsif p_op in ('rename_class','delete_class','remove_student','unlink_parent','withdraw','delete_exam','read_exam') then
+  elsif p_op in ('rename_class','delete_class','remove_student','unlink_parent','withdraw','delete_exam','read_exam','update_theory') then
    select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
    if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể quản lý lớp của mình.'; end if;
    target_student:=(p_data->>'student_id')::uuid;
@@ -335,6 +340,10 @@ begin
       then raise exception 'Hãy thu hồi các bài đã giao trước khi xóa đề.'; end if;
      delete from attempts where topic_id='exam:'||exam_key and exists(select 1 from class_exams where class_id=target_class and id=exam_key);
      delete from class_exams where class_id=target_class and id=exam_key;
+    when 'update_theory' then
+     update class_exams set theory=coalesce(p_data->>'theory',''),slides=coalesce(p_data->>'slides','')
+      where id=exam_key and class_id=target_class and benchmark is null;
+     if not found then raise exception 'Không tìm thấy chuyên đề trong lớp.'; end if;
     when 'read_exam' then
      select to_jsonb(e) into result from class_exams e where class_id=target_class and id=exam_key;
      if not found then raise exception 'Đề không thuộc lớp này.'; end if;
@@ -343,10 +352,10 @@ begin
   elsif p_op is distinct from 'dashboard' then
    raise sqlstate 'PT403' using message='Thao tác không dành cho tài khoản gia sư.';
   end if;
-  return jsonb_build_object('role',a.role,'username',a.username,'classes',(
+  return jsonb_build_object('role',a.role,'username',a.username,'supports_theory',true,'classes',(
    select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'exams',(
     select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,'count',jsonb_array_length(e.questions),
-     'benchmark',e.benchmark is not null,'guest_open',e.guest_link is not null,
+     'theory',e.theory,'slides',e.slides,'benchmark',e.benchmark is not null,'guest_open',e.guest_link is not null,
      'guests',(select coalesce(jsonb_agg(jsonb_build_object('name',r.guest_name,'progress',nh_private.summary(r)) order by r.updated_at desc),'[]')
        from attempts r where r.topic_id='exam:'||e.id and r.guest_name is not null and r.complete),
      'results',(select coalesce(jsonb_agg(jsonb_build_object('student',u.username,'student_id',u.id,'progress',
@@ -377,7 +386,7 @@ begin
   select result || coalesce(jsonb_agg(item order by item->>'name'),'[]') into result from (
    select jsonb_build_object('id','account:'||st.id,'name',st.username||' · '||tc.name,'topics',
     jsonb_agg(jsonb_build_object('id','exam:'||e.id,'title',e.title,'subject',e.subject||' · '||tc.name,
-     'benchmark',e.benchmark is not null,'duration',e.benchmark->'duration_seconds',
+     'theory',e.theory,'slides',e.slides,'benchmark',e.benchmark is not null,'duration',e.benchmark->'duration_seconds',
      'total',jsonb_array_length(e.questions),'progress',(select nh_private.summary(r) from attempts r
       where r.profile_id='account:'||st.id and r.topic_id='exam:'||e.id
       order by (a.role='parent' and r.complete) desc,r.started_at desc limit 1)) order by e.created_at desc)) item
