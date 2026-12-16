@@ -23,3 +23,11 @@ Các ảnh tổng quan dùng dữ liệu minh họa. Ứng dụng lấy số li�
 | Đăng nhập | Tổng quan ở chế độ tối |
 | --- | --- |
 | <img src="mobile.webp" width="340" alt="Đăng nhập trên điện thoại"> | <img src="darkstudent.webp" width="340" alt="Biểu đồ phía trên bài tiếp theo"> |
+
+## Ba phương án logo để so sánh
+
+![Logo Mastery trên nền sáng và tối, kèm biểu tượng 16, 24 và 32 px](logos/options.png)
+
+- [Cú mèo](logos/owl.svg) có đôi mắt tròn và đường viền trên tạo dáng chữ M.
+- [Hai đỉnh](logos/peaks.svg) dùng hai nét dốc gợi hành trình chinh phục kỹ năng.
+- [Dấu trang](logos/bookmark.svg) có ngôi sao màu bạc hà đánh dấu nơi học tiếp.
