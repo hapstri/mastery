@@ -1,4 +1,4 @@
-const paths={book:'M3 4c3-1 6-.5 9 2 3-2.5 6-3 9-2v14c-3-1-6-.5-9 2-3-2.5-6-3-9-2z M12 6v14',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',layers:'m3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',errors:'M6 3h12v18l-6-4-6 4z M12 7v4 M12 13v.1',edit:'M4 4h9 M4 4v16h16v-9 M9 15l1-4 9-9 3 3-9 9z',users:'M3 20v-1a6 6 0 0 1 12 0v1 M14 4a4 4 0 0 1 0 8 M17 14a6 6 0 0 1 4 6 M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0',chart:'M3 3v18h18 M7 16v-5 M12 16V7 M17 16v-7',settings:'M3 6h8 M15 6h6 M3 12h2 M9 12h12 M3 18h11 M18 18h3 M11 3v6 M5 9v6 M14 15v6',down:'m6 9 6 6 6-6',right:'m9 5 7 7-7 7',arrow:'M4 12h16 M14 6l6 6-6 6',chevs:'m8 9 4-4 4 4 M8 15l4 4 4-4',calendar:'M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18',flag:'M5 21V3c5-3 8 3 14 0v10c-6 3-9-3-14 0',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2',check:'m4 12 5 5L20 6',award:'M17 9a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M8 13l-2 8 6-3 6 3-2-8',file:'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',plus:'M12 4v16 M4 12h16',close:'m5 5 14 14 M19 5 5 19',trash:'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3',download:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5',menu:'M3 5h18 M3 12h18 M3 19h18',leaf:'M20 3Q4 2 5 14q2 6 8 4 7-2 7-15z M4 21 15 9',list:'M8 6h13 M8 12h13 M8 18h13 M3 6h.1 M3 12h.1 M3 18h.1',back:'M20 12H4 M10 6l-6 6 6 6',unlock:'M6 10h13v11H6z M9 10V6a4 4 0 0 1 8 0',upload:'M12 16V4 M7 9l5-5 5 5 M4 17v4h16v-4'};
+const paths={help:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9 9a3 3 0 1 1 5 2.24Q12 12.5 12 14 M12 17v.1',book:'M3 4c3-1 6-.5 9 2 3-2.5 6-3 9-2v14c-3-1-6-.5-9 2-3-2.5-6-3-9-2z M12 6v14',home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',layers:'m3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',errors:'M6 3h12v18l-6-4-6 4z M12 7v4 M12 13v.1',edit:'M4 4h9 M4 4v16h16v-9 M9 15l1-4 9-9 3 3-9 9z',users:'M3 20v-1a6 6 0 0 1 12 0v1 M14 4a4 4 0 0 1 0 8 M17 14a6 6 0 0 1 4 6 M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0',chart:'M3 3v18h18 M7 16v-5 M12 16V7 M17 16v-7',settings:'M3 6h8 M15 6h6 M3 12h2 M9 12h12 M3 18h11 M18 18h3 M11 3v6 M5 9v6 M14 15v6',down:'m6 9 6 6 6-6',right:'m9 5 7 7-7 7',arrow:'M4 12h16 M14 6l6 6-6 6',chevs:'m8 9 4-4 4 4 M8 15l4 4 4-4',calendar:'M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18',flag:'M5 21V3c5-3 8 3 14 0v10c-6 3-9-3-14 0',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 6v6l4 2',check:'m4 12 5 5L20 6',award:'M17 9a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M8 13l-2 8 6-3 6 3-2-8',file:'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',plus:'M12 4v16 M4 12h16',close:'m5 5 14 14 M19 5 5 19',trash:'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3',download:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5',menu:'M3 5h18 M3 12h18 M3 19h18',leaf:'M20 3Q4 2 5 14q2 6 8 4 7-2 7-15z M4 21 15 9',list:'M8 6h13 M8 12h13 M8 18h13 M3 6h.1 M3 12h.1 M3 18h.1',back:'M20 12H4 M10 6l-6 6 6 6',unlock:'M6 10h13v11H6z M9 10V6a4 4 0 0 1 8 0',upload:'M12 16V4 M7 9l5-5 5 5 M4 17v4h16v-4'};
 const ic=n=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[n]+'"/></svg>';
 const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const masteryMark='<span class="mastery-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
@@ -10,10 +10,13 @@ const head=(s,extra='')=>'<div class="heading"><h1>'+esc(s)+'</h1>'+extra+'</div
 function appHeader(brandAction=''){
  const logo=masteryMark+'Mastery';
  const brand=brandAction?'<button class="brand" '+brandAction+'>'+logo+'</button>':'<div class="brand">'+logo+'</div>';
- return '<div class="mode-brand">'+brand+'<button class="guide-info" data-a="guide" aria-label="Hướng dẫn sử dụng Mastery" title="Hướng dẫn sử dụng"><span aria-hidden="true">i</span></button></div><button class="appearance-link" data-a="appearance"><i aria-hidden="true"></i>Giao diện</button>'
+ return `<div class="mode-brand">${brand}</div>
+  <button class="guide-info" data-a="guide" aria-label="Hướng dẫn sử dụng Mastery">${ic('help')}<span>Hướng dẫn</span></button>
+  <button class="appearance-link" data-a="appearance" aria-label="Giao diện">${ic('settings')}<span>Giao diện</span></button>`
 }
 const appearanceKey='mastery-appearance';
-let appearance={theme:'light',accent:'#ff681f'};
+const defaultAccent='#3046ef';
+let appearance={theme:'light',accent:defaultAccent};
 try{
  const saved=JSON.parse(localStorage.getItem(appearanceKey)||'{}');
  if(saved.theme==='dark')appearance.theme='dark';
@@ -22,19 +25,19 @@ try{
 function applyAppearance(){
  const root=document.documentElement;
  root.dataset.theme=appearance.theme;
- root.style.setProperty('--accent',appearance.accent);
+ root.style.setProperty('--primary',appearance.accent);
  const linear=appearance.accent.slice(1).match(/../g).map(hex=>{
   const n=parseInt(hex,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4
  });
  const luminance=.2126*linear[0]+.7152*linear[1]+.0722*linear[2];
- root.style.setProperty('--on-accent',luminance>.179?'#000':'#fff');
+ root.style.setProperty('--on-primary',luminance>.179?'#000':'#fff');
  document.querySelector('meta[name="theme-color"]').content=getComputedStyle(root).getPropertyValue('--paper').trim()
 }
 applyAppearance();
 function appearanceDialog(){
  dialog('Giao diện',`<label class="field">Chế độ hiển thị<select id="themeChoice"><option value="light">Sáng</option><option value="dark">Tối</option></select></label>
   <label class="field">Màu nhấn<input id="accentChoice" type="color" value="${appearance.accent}"></label>
-  <div class="actions"><button class="btn" id="defaultAccent">Dùng màu cam Mastery</button></div>`);
+  <div class="actions"><button class="btn" id="defaultAccent">Dùng màu xanh mặc định</button></div>`);
  const theme=$('#themeChoice'),accent=$('#accentChoice');
  theme.value=appearance.theme;
  function save(){
@@ -42,7 +45,7 @@ function appearanceDialog(){
   try{localStorage.setItem(appearanceKey,JSON.stringify(appearance))}catch{}
  }
  theme.onchange=save;accent.oninput=save;
- $('#defaultAccent').onclick=()=>{accent.value='#ff681f';save()}
+ $('#defaultAccent').onclick=()=>{accent.value=defaultAccent;save()}
 }
 const jsonHelp='<button type="button" class="linkbtn" data-a="json-guide">Tạo file JSON bằng AI</button>';
 function showGuide(){
@@ -72,7 +75,7 @@ function showGuide(){
   `<details name="mastery-tutorial" ${id===role?'open':''}><summary>${label}</summary><ol>${steps.map(step=>'<li>'+step+'</li>').join('')}</ol></details>`
  ).join('')+'</div>')
 }
-function dialog(title,html){$('#dialogBody').innerHTML='<div class="dialoghead"><h2 id="dialogTitle">'+esc(title)+'</h2><button class="iconbtn" data-a="close" aria-label="Đóng">'+ic('close')+'</button></div>'+html;dia.setAttribute('aria-labelledby','dialogTitle');if(!dia.open)dia.showModal()}
+function dialog(title,html){$('#dialogBody').innerHTML='<div class="dialoghead"><h2 id="dialogTitle">'+esc(title)+'</h2><button class="iconbtn" data-a="close" aria-label="Đóng">'+ic('close')+'</button></div>'+html;dia.setAttribute('aria-labelledby','dialogTitle');if(!dia.open)dia.showModal();else $('#dialogBody .iconbtn').focus()}
 const close=()=>{if(dia.open)dia.close()};
 const field=(label,name,value='')=>`<label class="field">${esc(label)}<input name="${name}" value="${esc(value)}" required></label>`;
 document.addEventListener('click',e=>{
