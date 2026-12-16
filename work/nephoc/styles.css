@@ -1,4 +1,5 @@
 :root{
+ color-scheme:light;
  --paper:#f7f7f3; --ink:#111118; --muted:#5c5e68; --rule:#d4d5d4; --surface:#fff;
  --primary:#3046ef; --on-primary:#fff; --link:#293dd8; --accent:#76ffbe; --soft:#e6e8ff; --error:#a12432;
  --font:"Bricolage Grotesque",sans-serif; --gutter:clamp(24px,3vw,48px);
@@ -86,11 +87,7 @@ dialog::backdrop{background:#11111878}
 
 /* Identity and entry */
 .brand,.guest-header strong{font:680 36px/1 Fraunces,serif;letter-spacing:-.052em;gap:9px}
-.mastery-mark{position:relative;width:.84em;height:.84em;flex:none;color:var(--link)}
-.mastery-mark i{position:absolute;left:41%;top:0;width:18%;height:100%;background:currentColor}
-.mastery-mark i:nth-child(2){transform:rotate(45deg)}
-.mastery-mark i:nth-child(3){transform:rotate(90deg)}
-.mastery-mark i:nth-child(4){transform:rotate(135deg)}
+.mastery-mark{width:1em;height:1em;flex:none}
 .site-header,.welcome,.classroom{width:min(90%,1392px);margin:auto}
 .site-header{padding:20px 0;border-bottom:1px solid var(--rule);gap:16px}
 .mode-brand{margin-right:auto;display:flex}

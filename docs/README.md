@@ -2,11 +2,9 @@
 
 ## Tên và biểu tượng
 
-![Hai phương án logo trên nền sáng và tối](identity.webp)
+![Logo phân tử Mastery trên nền sáng và tối](identity.webp)
 
-**01 · Tám tia** đang dùng trong ứng dụng. Nét tỏa tròn xuất hiện lại trong hình quạt ở màn hình đăng nhập. Biểu tượng giữ được dáng ở kích thước favicon.
-
-**02 · [Chữ M và sách mở](mastery-book.svg)** là phương án đề xuất. Hai trang sách tạo chữ M, dải đánh dấu màu bạc hà gợi vị trí học sinh sẽ đọc tiếp. Có thể dùng riêng biểu tượng trên lối tắt ứng dụng.
+**[Logo phân tử](../work/nephoc/mastery.svg)** gồm năm nguyên tử nối thành chữ M. Tâm màu bạc hà gợi một điểm kết nối giữa các kiến thức. Biểu tượng trên thanh điều hướng và favicon cùng dùng một tệp SVG.
 
 Tên Mastery dùng [Fraunces](https://fonts.google.com/specimen/Fraunces) với độ đậm 680. Tệp WOFF2 chỉ chứa các ký tự cần cho tên này. Phần còn lại dùng [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque) với độ đậm biến thiên và hỗ trợ tiếng Việt. Roboto Mono dành cho mã và mẫu JSON. Bản dựng HTML nhúng cả ba phông cùng giấy phép SIL OFL trong thư mục `work/fonts`.
 

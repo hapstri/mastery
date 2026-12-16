@@ -23,7 +23,9 @@ font_css = '\n'.join([
     font_face('Roboto Mono', 'RobotoMono.ttf', '100 700'),
 ])
 license_text = '\n\n'.join(path.read_text() for path in sorted((root/'fonts').glob('OFL*.txt')))
-page = (src/'shell.html').read_text().replace('/*STYLE*/',font_css+'\n'+(src/'styles.css').read_text())
+icon = 'data:image/svg+xml;base64,' + b64encode((src/'mastery.svg').read_bytes()).decode('ascii')
+page = (src/'shell.html').read_text().replace('/*ICON*/', icon)
+page = page.replace('/*STYLE*/', font_css+'\n'+(src/'styles.css').read_text())
 script = '\n'.join((src/f).read_text() for f in ['questions.js','art.js','app.js','benchmark.js','cloud.js'])
 page = page.replace('/*SCRIPT*/',script).replace('</head>','<script type="text/plain" id="font-license">'+license_text+'</script></head>')
 for name in ['index.html','mastery.html']:

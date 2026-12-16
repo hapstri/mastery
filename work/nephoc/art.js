@@ -1,4 +1,4 @@
-// A single illustration on the sign-in screen, echoing the eight-ray Mastery mark.
+// A single illustration on the sign-in screen.
 const welcomeArt = `<div class="art" aria-hidden="true">
  <svg viewBox="0 0 1000 1000" focusable="false">
   <defs>
