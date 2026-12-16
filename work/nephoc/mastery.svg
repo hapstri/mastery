@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#3046ef">
+  <title>Mastery · Dấu trang</title>
+  <style>@media (prefers-color-scheme: dark) { svg { fill: #687bff } }</style>
+  <path d="M8 3H56V61L32 47 8 61Z"/>
+  <path fill="#76ffbe" d="M32 8Q34 23 50 26Q34 28 32 44Q30 28 14 26Q30 23 32 8Z"/>
+</svg>

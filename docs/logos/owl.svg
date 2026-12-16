@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#3046ef">
+  <title>Mastery · Cú mèo</title>
+  <style>@media (prefers-color-scheme: dark) { svg { fill: #687bff } }</style>
+  <path d="M2 6Q14 7 32 18Q50 7 62 6V30Q62 51 32 62Q2 51 2 30Z"/>
+  <circle cx="20" cy="29" r="10" fill="#f7f7f3"/><circle cx="44" cy="29" r="10" fill="#f7f7f3"/>
+  <circle cx="21" cy="29" r="5" fill="#111118"/>
+  <circle cx="43" cy="29" r="5" fill="#111118"/>
+  <path fill="#76ffbe" d="M26 41 32 35 38 41 32 50Z"/>
+</svg>
