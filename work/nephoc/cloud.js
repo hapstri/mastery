@@ -220,6 +220,15 @@ function lessonQuiz(v){
  <h3 class="question">${esc(question.text)}</h3><div class="options">${options}</div>${result}</section>
  <div class="actions">${back}</div>`
 }
+function editableQuiz(questions){
+ const text=questions.map((q,i)=>[
+  'Câu '+(i+1)+'. '+q.text,...q.options.map((o,j)=>'ABCD'[j]+'. '+o),
+  'Đáp án: '+'ABCD'[q.answer],'Giải thích: '+q.explanation
+ ].join('\n')).join('\n\n');
+ // Keep JSON when line breaks or punctuation would change the original content.
+ try{if(JSON.stringify(parseImport(text))===JSON.stringify(questions))return text}catch{}
+ return JSON.stringify(questions,null,2)
+}
 function classOptions(v,id){
  return v.dashboard.classes.map(c=>`<option value="${esc(c.id)}" ${id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')
 }
@@ -233,6 +242,7 @@ function classExams(v,c){
   ${library?v.dashboard.classes.map(k=>`<button class="btn" data-online="exams" data-id="${esc(k.id)}">${esc(k.name)}</button>`).join(' '):''}
   <h3>${benchmark?'Thêm đề Benchmark':'Thêm chuyên đề'}</h3>${jsonHelp}<form id="uploadExam">
   <label class="field">Nhập đề từ tệp (${formats})<input name="file" type="file" accept="${formats}"></label>
+  <div id="importStatus" role="status" aria-live="polite"></div>
   ${field('Tên đề','title',draft.title)}${benchmark?field('Môn học','subject',draft.subject):`
   <label class="field">Môn học (không bắt buộc)<input name="subject" value="${esc(draft.subject)}"></label>
   <label class="field">Lớp (không bắt buộc)<select name="destination"><option value="">Kho riêng · Chưa chọn lớp</option>${classOptions(v,draft.destination===undefined?c.id:draft.destination)}</select></label>
@@ -241,7 +251,7 @@ function classExams(v,c){
   <label class="field">Câu hỏi<textarea name="questions" rows="6" ${benchmark?'required':''}>${esc(draft.questions||'')}</textarea></label>
   ${benchmark?'<p class="hint">Dùng đề JSON có mã đề, thời lượng và các cụm câu hỏi. Sau khi lưu, bạn có thể giao trong lớp hoặc tạo link khách.</p>':'<details><summary>Hướng dẫn nhập đề</summary><p>Viết câu hỏi trên một dòng, sau đó ghi lần lượt A., B., C., D. trên bốn dòng riêng. Dòng tiếp theo ghi “Đáp án:” và chữ cái đúng. Tách các câu bằng một dòng trống.</p></details>'}
   <button class="btn primary">${benchmark?'Lưu đề':'Lưu chuyên đề'}</button></form>
-  <h3>${library?'Chuyên đề chưa chọn lớp':'Giao bài'}</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count?e.count+' câu':'Chỉ lý thuyết'}${library?'':' · Đã giao cho '+e.recipients+' học sinh'}</span>${!benchmark?manageButton('edit-theory','Sửa lý thuyết',`data-exam="${esc(e.id)}"`):''}${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
+  <h3>${library?'Chuyên đề chưa chọn lớp':'Giao bài'}</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count?e.count+' câu':'Chỉ lý thuyết'}${library?'':' · Đã giao cho '+e.recipients+' học sinh'}</span>${!benchmark?manageButton('edit-theory','Sửa lý thuyết',`data-exam="${esc(e.id)}"`):''}${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}" data-recipients="${e.recipients||0}"`,`Xóa vĩnh viễn “${e.title}”? ${e.recipients?'Đề sẽ được thu hồi từ '+e.recipients+' học sinh. ':''}${e.guest_open?'Link khách sẽ ngừng hoạt động. ':''}Toàn bộ lượt làm, điểm và báo cáo của đề trên máy chủ sẽ bị xóa. Bạn không thể hoàn tác.`)}</li>`).join('')}</ul>
   ${library?(v.dashboard.classes.length?`<form data-roster="place_lesson">
    <label class="field">Chọn chuyên đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}" ${e.id===v.savedLesson?'selected':''}>${esc(e.title)}</option>`).join('')}</select></label>
    <label class="field">Chuyển đến lớp<select name="class_id" required><option value="">Chọn lớp</option>${classOptions(v)}</select></label>
@@ -495,16 +505,39 @@ function portalPage(){
    return parsed
   }
   if(v.busy)for(const el of f)el.disabled=true;
+  const status=upload.querySelector('#importStatus'),save=upload.querySelector('button[type=submit],button.primary');
+  f.questions.oninput=()=>{status.textContent='';f.questions.setCustomValidity('')};
   f.file.onchange=async()=>{
    const file=f.file.files[0];if(!file)return;
+   f.file.disabled=save.disabled=true;
+   status.className='hint';status.textContent='Đang đọc tệp…';
    try{
-    const raw=await file.text();parseSelectedExam(raw);
-    f.questions.value=raw;
-    const meta=raw.trimStart().startsWith('{')?JSON.parse(raw):{};
+    const raw=(await file.text()).trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1').trim();
+    if(!upload.isConnected)return;
+    if(!raw)throw Error('Tệp trống.');
+    const parsed=parseSelectedExam(raw);
+    const meta=raw.startsWith('{')?JSON.parse(raw):{};
+    f.questions.value=benchmark?raw:editableQuiz(parsed.questions);
+    f.questions.setCustomValidity('');
     f.title.value=meta.title||f.title.value||file.name.replace(/\.[^.]+$/,'');
     if(meta.subject||meta.clusters)f.subject.value=meta.subject||'Tiếng Anh';
-    $('#classMessage').textContent=''
-   }catch(e){$('#classMessage').textContent=e.message}
+    $('#classMessage').textContent='';
+    status.textContent='Đã điền '+parsed.questions.length+' câu từ '+file.name+'. ';
+    const jump=document.createElement('button');
+    jump.type='button';jump.className='linkbtn';jump.textContent='Xem câu hỏi';
+    jump.onclick=()=>{f.questions.focus();f.questions.scrollIntoView({block:'center'})};
+    status.append(jump)
+   }catch(e){
+    status.className='err';
+    const reason=e instanceof SyntaxError?'JSON chưa hợp lệ. '+e.message:e.message;
+    status.textContent='Chưa nhập '+file.name+'. '+reason+' Nội dung cũ được giữ nguyên. Chọn lại tệp hoặc sửa ô câu hỏi.';
+    f.questions.setCustomValidity('Hãy chọn lại tệp hoặc sửa ô câu hỏi trước khi lưu.');
+    const cancel=document.createElement('button');
+    cancel.type='button';cancel.className='linkbtn';cancel.textContent='Bỏ qua tệp';
+    cancel.onclick=()=>{status.textContent='';f.questions.setCustomValidity('')};
+    status.append(' ',cancel);
+    f.file.value=''
+   }finally{f.file.disabled=save.disabled=false}
   };
   upload.onsubmit=e=>{
    e.preventDefault();
@@ -619,11 +652,11 @@ document.addEventListener('click',async e=>{
  if(['read_exam','delete_class','delete_exam','withdraw','unlink_parent','remove_student'].includes(op)){
   if(b.dataset.confirm&&!window.confirm(b.dataset.confirm))return;
   return portalWork(v,async()=>{
-   const data=await portalCall(v,op,{class_id:v.classId,exam_id:b.dataset.exam,student_id:b.dataset.student,username:b.dataset.username});
+   const data=await portalCall(v,op,{class_id:v.classId,exam_id:b.dataset.exam,confirmed_recipients:b.dataset.recipients,student_id:b.dataset.student,username:b.dataset.username});
    if(op==='read_exam'){
     v.examDraft={theory:data.theory,slides:data.slides,title:data.title+' (bản sao)',subject:data.subject,questions:!data.questions.length?'':JSON.stringify(data.benchmark?benchmarkSource(data):data.questions,null,2)};
     toast('Có thể chỉnh sửa rồi lưu thành đề mới.');window.scrollTo(0,0)
-   }else{v.dashboard=data;if(op==='delete_class')v.classId=null;toast('Đã cập nhật.')}
+   }else{v.dashboard=data;if(op==='delete_class')v.classId=null;toast(op==='delete_exam'?'Đã xóa đề.':'Đã cập nhật.')}
   })
  }
  if(op==='mode'){v.signup=!v.signup;v.role=$('#classLogin input:checked').value;v.username=$('#classLogin [name=username]').value;v.message='';portalPage();$('#classLogin [name=username]').focus();return}

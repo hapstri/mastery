@@ -351,10 +351,13 @@ begin
     when 'withdraw' then
      delete from exam_recipients where class_id=target_class and exam_id=exam_key and student_id=target_student;
     when 'delete_exam' then
-     if exists(select 1 from exam_recipients where class_id=target_class and exam_id=exam_key)
-      then raise exception 'Hãy thu hồi các bài đã giao trước khi xóa đề.'; end if;
-     delete from attempts where topic_id='exam:'||exam_key and exists(select 1 from class_exams where (class_id=target_class or (target_class is null and library_owner=a.id)) and id=exam_key);
-     delete from class_exams where (class_id=target_class or (target_class is null and library_owner=a.id)) and id=exam_key;
+     perform 1 from class_exams where id=exam_key and (class_id=target_class or (target_class is null and library_owner=a.id)) for update;
+     if not found then raise exception 'Không tìm thấy đề của bạn.'; end if;
+     if (select count(*) from exam_recipients where exam_id=exam_key) <> coalesce((p_data->>'confirmed_recipients')::integer,0)
+      then raise exception 'Số học sinh nhận đề đã thay đổi. Hãy tải lại trang trước khi xóa.'; end if;
+     -- Recipient links and Benchmark reports cascade in this transaction.
+     delete from attempts where topic_id='exam:'||exam_key;
+     delete from class_exams where id=exam_key;
     when 'update_theory' then
      if coalesce(p_data->>'theory','') !~ '[^[:space:]]' and coalesce(p_data->>'slides','')=''
       and exists(select 1 from class_exams where id=exam_key and (class_id=target_class or (target_class is null and library_owner=a.id)) and jsonb_array_length(questions)=0)
@@ -435,7 +438,7 @@ begin
    learner:='account:'||a.id;
    select jsonb_build_object('id','exam:'||e.id,'title',e.title,'questions',e.questions,'benchmark',e.benchmark) into t
     from exam_recipients er join class_exams e on e.id=er.exam_id
-    where er.student_id=a.id and 'exam:'||e.id=p_data->>'topic';
+    where er.student_id=a.id and 'exam:'||e.id=p_data->>'topic' for share of e;
   else
    select value into t from jsonb_array_elements(c->'topics') where value->>'id'=p_data->>'topic' and (prof->'assigned') ? (value->>'id');
   end if;
