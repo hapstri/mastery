@@ -61,7 +61,7 @@ function showGuide(){
    'Chọn <b>Gia sư</b>, đăng nhập hoặc tạo tài khoản. Vào <b>Quản lý lớp</b>, nhập tên lớp rồi chọn <b>Tạo lớp</b>.',
    'Mở <b>Học sinh và phụ huynh</b>, chọn lớp và chọn tài khoản học sinh rồi bấm <b>Thêm học sinh</b>. Để liên kết gia đình, chọn học sinh trong lớp, chọn tài khoản phụ huynh rồi bấm <b>Liên kết phụ huynh</b>. Nếu tài khoản vừa đăng ký chưa xuất hiện, bấm <b>Làm mới danh sách tài khoản</b>.',
    jsonHelp,
-   'Vào <b>Chuyên đề</b>. Tải tệp TXT, Markdown hoặc JSON, hoặc dán câu hỏi theo hướng dẫn nhập đề. Nhập nội dung lý thuyết hoặc dán link xem slide Canva rồi bấm <b>Lưu chuyên đề</b>.',
+   'Vào <b>Chuyên đề</b>, đặt tên rồi thêm lý thuyết, slide Canva hoặc câu hỏi. Môn học và lớp có thể để trống. Bấm <b>Lưu chuyên đề</b>. Bài chưa chọn lớp nằm trong <b>Kho riêng</b>. Khi muốn giao bài, chọn chuyên đề và lớp rồi bấm <b>Chuyển vào lớp</b>.',
    'Chọn đề và người nhận rồi bấm <b>Giao bài</b>. Với bài có giới hạn thời gian, mở <b>Benchmark</b>, tải đề JSON, lưu rồi chọn <b>Giao Benchmark</b> hoặc <b>Tạo link khách</b>. Mở <b>Theo dõi kết quả</b> để xem tiến độ và điểm từng em. Bấm <b>Làm mới</b> để cập nhật.'
   ]],
   ['parent','Phụ huynh',[

@@ -110,7 +110,7 @@ function manageButton(op,label,attributes='',confirmText=''){
 }
 function classResults(c){
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><div class="sectionhead"><div><span class="subject">${esc(c.name)}</span><h2>Kết quả học tập</h2></div><button class="btn" data-online="dash">Làm mới</button></div>`+
- (c.exams.length?c.exams.map(e=>`<section><h3>${e.benchmark?'Benchmark · ':''}${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${(r.reports||[]).map(b=>reportButtons(b.id,b.at)).join('')}${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):(e.guests?.length?'':'<p>Chưa giao bài.</p>')}${(e.guests||[]).map(g=>`<div class="listitem"><div><strong>${esc(g.name)}</strong> · Khách<p>${esc(benchmarkScore(g.progress))}</p></div>${reportButtons(g.progress.id,g.progress.updated)}</div>`).join('')}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
+ (c.exams.length?c.exams.map(e=>`<section><h3>${e.benchmark?'Benchmark · ':''}${esc(e.title)}</h3>${e.results?.length?e.results.map(r=>`<div class="listitem"><div><strong>${esc(r.student)}</strong><p>${e.count===0?'Chỉ lý thuyết':esc(progressText(r.progress))}</p>${r.scores.length?`<small>Điểm các lượt đã xong, mới nhất trước: ${r.scores.map(esc).join(' · ')}</small>`:''}</div>${(r.reports||[]).map(b=>reportButtons(b.id,b.at)).join('')}${manageButton('withdraw','Thu hồi',`data-exam="${esc(e.id)}" data-student="${esc(r.student_id)}"`,`Thu hồi bài “${e.title}” của ${r.student}? Gia đình sẽ ngừng thấy bài này.`)}</div>`).join(''):(e.guests?.length?'':'<p>Chưa giao bài.</p>')}${(e.guests||[]).map(g=>`<div class="listitem"><div><strong>${esc(g.name)}</strong> · Khách<p>${esc(benchmarkScore(g.progress))}</p></div>${reportButtons(g.progress.id,g.progress.updated)}</div>`).join('')}</section>`).join(''):'<p>Lớp chưa có đề.</p>')
 }
 const tutorSections={overview:'Tổng quan','class-list':'Quản lý lớp',roster:'Học sinh và phụ huynh',exams:'Chuyên đề',benchmark:'Benchmark',results:'Theo dõi kết quả'};
 function metrics(counts){
@@ -150,11 +150,11 @@ function studentOverview(topics){
   const name=t.subject||'Khác';
   groups.set(name,(groups.get(name)||0)+1)
  }
- const next=topics.find(t=>t.progress&&!t.progress.done)||topics.find(t=>!t.progress);
+ const next=topics.find(t=>t.progress&&!t.progress.done)||topics.find(t=>t.total!==0&&!t.progress)||topics.find(t=>t.total===0);
  const task=next?`<div class="task">
    <span class="pill">${next.benchmark?'Benchmark':next.progress?'Đang làm':'Bài được giao'}</span>
-   <h3>${esc(next.title)}</h3><p class="hint">${esc(next.subject)} · ${esc(progressText(next.progress))} · ${esc(next.total)} câu hỏi</p>
-   <div class="actions">${theoryButton(next)}<button class="btn primary" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button></div>
+   <h3>${esc(next.title)}</h3><p class="hint">${esc(next.subject)} · ${next.total===0?'Chỉ lý thuyết':esc(progressText(next.progress))+' · '+esc(next.total)+' câu hỏi'}</p>
+   <div class="actions">${theoryButton(next)}${next.total===0?'':`<button class="btn primary" data-online="start" data-id="${esc(next.id)}">${next.progress?'Tiếp tục':'Làm bài'} ${ic('arrow')}</button>`}</div>
   </div>`:`<p>${topics.length?'Bạn đã hoàn thành các bài được giao.':'Chưa có bài được giao.'}</p>`;
  return `${topicMetrics(topics)}<div class="analysis">
   ${chart([...groups.keys()].some(label=>label.includes(' · '))?'Số bài theo môn và lớp':'Số bài theo môn',[...groups],'Các môn học sẽ xuất hiện khi gia sư giao bài.')}
@@ -220,23 +220,34 @@ function lessonQuiz(v){
  <h3 class="question">${esc(question.text)}</h3><div class="options">${options}</div>${result}</section>
  <div class="actions">${back}</div>`
 }
+function classOptions(v,id){
+ return v.dashboard.classes.map(c=>`<option value="${esc(c.id)}" ${id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')
+}
 function classExams(v,c){
+ const library=!c.id;
  const benchmark=v.classView==='benchmark';
  const exams=(c.exams||[]).filter(e=>Boolean(e.benchmark)===benchmark);
  const draft=v.examDraft||{},students=c.students||[];
  const formats=benchmark?'.json':'.txt,.md,.json';
  return `<button class="linkbtn" data-online="class-list">← Lớp của tôi</button><h2>${esc(c.name)}</h2>
+  ${library?v.dashboard.classes.map(k=>`<button class="btn" data-online="exams" data-id="${esc(k.id)}">${esc(k.name)}</button>`).join(' '):''}
   <h3>${benchmark?'Thêm đề Benchmark':'Thêm chuyên đề'}</h3>${jsonHelp}<form id="uploadExam">
   <label class="field">Nhập đề từ tệp (${formats})<input name="file" type="file" accept="${formats}"></label>
-  ${field('Tên đề','title',draft.title)}${field('Môn học','subject',draft.subject)}
-  ${benchmark?'':`<h3>Lý thuyết</h3>${theoryFields(draft)}<h3>Kiểm tra</h3>`}
-  <label class="field">Câu hỏi<textarea name="questions" rows="6" required>${esc(draft.questions||'')}</textarea></label>
+  ${field('Tên đề','title',draft.title)}${benchmark?field('Môn học','subject',draft.subject):`
+  <label class="field">Môn học (không bắt buộc)<input name="subject" value="${esc(draft.subject)}"></label>
+  <label class="field">Lớp (không bắt buộc)<select name="destination"><option value="">Kho riêng · Chưa chọn lớp</option>${classOptions(v,draft.destination===undefined?c.id:draft.destination)}</select></label>
+  <p class="hint">Đặt tên chuyên đề rồi thêm lý thuyết, slide Canva hoặc câu hỏi. Bạn có thể để trống phần kiểm tra.</p>`}
+  ${benchmark?'':`<h3>Lý thuyết</h3>${theoryFields(draft)}<h3>Kiểm tra (không bắt buộc)</h3>`}
+  <label class="field">Câu hỏi<textarea name="questions" rows="6" ${benchmark?'required':''}>${esc(draft.questions||'')}</textarea></label>
   ${benchmark?'<p class="hint">Dùng đề JSON có mã đề, thời lượng và các cụm câu hỏi. Sau khi lưu, bạn có thể giao trong lớp hoặc tạo link khách.</p>':'<details><summary>Hướng dẫn nhập đề</summary><p>Viết câu hỏi trên một dòng, sau đó ghi lần lượt A., B., C., D. trên bốn dòng riêng. Dòng tiếp theo ghi “Đáp án:” và chữ cái đúng. Tách các câu bằng một dòng trống.</p></details>'}
   <button class="btn primary">${benchmark?'Lưu đề':'Lưu chuyên đề'}</button></form>
-  <h3>Giao bài</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count} câu · Đã giao cho ${e.recipients} học sinh</span>${!benchmark?manageButton('edit-theory','Sửa lý thuyết',`data-exam="${esc(e.id)}"`):''}${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
-  ${students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select></label>
+  <h3>${library?'Chuyên đề chưa chọn lớp':'Giao bài'}</h3>${exams.length?`<ul class="listbox">${exams.map(e=>`<li class="listitem"><strong>${esc(e.title)}</strong><span>${e.count?e.count+' câu':'Chỉ lý thuyết'}${library?'':' · Đã giao cho '+e.recipients+' học sinh'}</span>${!benchmark?manageButton('edit-theory','Sửa lý thuyết',`data-exam="${esc(e.id)}"`):''}${e.benchmark?manageButton('share_benchmark',e.guest_open?'Lấy link khách':'Tạo link khách',`data-exam="${esc(e.id)}"`):''}${e.guest_open?manageButton('close_guest_link','Đóng link',`data-exam="${esc(e.id)}"`):''}${manageButton('read_exam','Xem / sửa bản sao',`data-exam="${esc(e.id)}"`)}${!e.recipients?manageButton('delete_exam','Xóa đề',`data-exam="${esc(e.id)}"`,`Xóa đề “${e.title}” và lịch sử của đề đã thu hồi?`):''}</li>`).join('')}</ul>
+  ${library?(v.dashboard.classes.length?`<form data-roster="place_lesson">
+   <label class="field">Chọn chuyên đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}" ${e.id===v.savedLesson?'selected':''}>${esc(e.title)}</option>`).join('')}</select></label>
+   <label class="field">Chuyển đến lớp<select name="class_id" required><option value="">Chọn lớp</option>${classOptions(v)}</select></label>
+   <button class="btn primary">Chuyển vào lớp</button><p class="hint">Sau khi chuyển, chọn học sinh để giao bài.</p></form>`:'<p>Tạo lớp khi bạn muốn giao bài.</p>'):students.length?`<form data-roster="assign_exam"><label class="field">Chọn đề<select name="exam_id">${exams.map(e=>`<option value="${esc(e.id)}" ${e.id===v.savedLesson?'selected':''}>${esc(e.title)}</option>`).join('')}</select></label>
   <label class="field">Giao cho<select name="recipient"><option value="all">Cả lớp (${students.length} học sinh hiện tại)</option>${students.map(st=>`<option value="${esc(st.id)}">${esc(st.username)}</option>`).join('')}</select></label>
-  <button class="btn primary">${benchmark?'Giao Benchmark':'Giao bài'}</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:'<p>Lưu đề đầu tiên để giao bài.</p>'}`
+  <button class="btn primary">${benchmark?'Giao Benchmark':'Giao bài'}</button></form>`:'<p>Thêm học sinh vào lớp để giao bài.</p>'}`:library?'<p>Chưa có chuyên đề trong kho riêng.</p>':'<p>Lưu đề đầu tiên để giao bài.</p>'}`
 }
 function rosterOptions(names,prompt){
  return '<option value="">'+esc(prompt)+'</option>'+names.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')
@@ -265,7 +276,7 @@ function studentPage(v){
   const assigned=topics.filter(t=>Boolean(t.benchmark??t.progress?.benchmark)===benchmark);
   body=assigned.map(studentTask).join('')||(benchmark?'Chưa có Benchmark được giao.':'Chưa có chuyên đề được giao.')
  }else if(page==='progress'){
-  body=topics.length?topics.map(t=>`<div class="listitem"><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><span>${esc(progressText(t.progress))}</span></div>`).join(''):'Tiến độ sẽ hiển thị khi có bài được giao.'
+  body=topics.length?topics.map(t=>`<div class="listitem"><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><span>${t.total===0?'Chỉ lý thuyết':esc(progressText(t.progress))}</span></div>`).join(''):'Tiến độ sẽ hiển thị khi có bài được giao.'
  }else{
   body='<p class="hint">Các câu trả lời sai được lưu trên trình duyệt này từ khi có Sổ lỗi sai. Trả lời đúng khi ôn để bỏ câu khỏi sổ.</p>';
   try{
@@ -280,7 +291,7 @@ function studentPage(v){
  return `<div class="sectionhead"><div><span class="subject">Học sinh · ${esc(v.dashboard.username)}</span><h1>${studentSections[page]}</h1></div><button class="btn" data-online="dash">Làm mới</button></div>${body}`
 }
 function studentTask(t){
- return `<div class="listitem"><div><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${t.duration?benchDuration(t.duration)+' · ':''}${esc(progressText(t.progress))}</p></div>${theoryButton(t)}<button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button></div>`
+ return `<div class="listitem"><div><strong>${t.benchmark?'Benchmark · ':''}${esc(t.title)}</strong><p class="hint">${esc(t.subject)} · ${t.duration?benchDuration(t.duration)+' · ':''}${t.total===0?'Chỉ lý thuyết':esc(progressText(t.progress))}</p></div>${theoryButton(t)}${t.total===0?'':`<button class="btn" data-online="start" data-id="${esc(t.id)}">${!t.progress?'Làm bài':t.progress.done?'Làm lại':'Tiếp tục'}</button>`}</div>`
 }
 
 function showGuestLink(v,token){
@@ -413,7 +424,8 @@ function portalPage(){
   inner+=classes.length?'<ul class="listbox">'+classes.map(c=>'<li class="listitem"><strong>'+esc(c.name)+'</strong><button class="btn" data-online="roster" data-id="'+esc(c.id)+'">Thành viên</button><button class="btn" data-online="exams" data-id="'+esc(c.id)+'">Chuyên đề</button><button class="btn" data-online="benchmark" data-id="'+esc(c.id)+'">Benchmark</button><button class="btn" data-online="results" data-id="'+esc(c.id)+'">Kết quả</button></li>').join('')+'</ul>':'<p>Bạn chưa có lớp nào.</p>';
   const selected=classes.find(c=>c.id===v.classId);
   if(selected)inner=v.classView==='results'?classResults(selected):['exams','benchmark'].includes(v.classView)?classExams(v,selected):classRoster(selected,v.accountChoices);
-  else if(['roster','exams','benchmark','results'].includes(v.classView)){
+  else if(v.classView==='exams')inner=classExams(v,{name:'Kho riêng',exams:v.dashboard.library||[]});
+  else if(['roster','benchmark','results'].includes(v.classView)){
    inner=`<h1>${tutorSections[v.classView]}</h1><section class="panel"><h2>Chọn lớp</h2>${classes.length?classes.map(c=>`<button class="nav" data-online="${v.classView}" data-id="${esc(c.id)}">${ic('book')}${esc(c.name)}</button>`).join(''):'<p>Bạn chưa có lớp nào.</p><button class="btn primary" data-online="class-list">Tạo lớp đầu tiên</button>'}</section>`
   }
  }else if(v.dashboard){
@@ -434,7 +446,7 @@ function portalPage(){
  }else inner+=familyClasses(d);
  if(!d.profiles.length&&!d.memberships?.length)inner+='<p class="hint">Đang chờ gia sư liên kết tài khoản với hồ sơ của con.</p>';
  for(const p of d.profiles){
- inner+='<h3>'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+(t.benchmark?'Benchmark · ':'')+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+esc(progressText(t.progress))+'</p></div></div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
+ inner+='<h3>'+esc(p.name)+'</h3>'+(p.topics.length?'<div class="listbox">'+p.topics.map(t=>'<div class="listitem"><div><strong>'+(t.benchmark?'Benchmark · ':'')+esc(t.title)+'</strong><p class="hint">'+esc(t.subject)+' · '+(t.total===0?'Chỉ lý thuyết':esc(progressText(t.progress)))+'</p></div></div>').join('')+'</div>':'<p class="hint">Chưa có bài được giao.</p>')
  }
  inner+='<p class="hint">Cập nhật mỗi 20 giây khi trang đang mở.</p>'
  }else inner='<p>Đang tải lớp học…</p><button class="btn" data-online="dash">Tải lại</button>';
@@ -453,6 +465,10 @@ function portalPage(){
    e.preventDefault();
    const data=Object.fromEntries(new FormData(form));
    return portalWork(v,async()=>{
+    if(form.dataset.roster==='place_lesson'){
+     v.dashboard=await portalCall(v,'place_lesson',data);
+     v.savedLesson=data.exam_id;v.classId=data.class_id;v.examDraft=null;toast('Đã chuyển chuyên đề vào lớp.');return
+    }
     v.dashboard=await portalCall(v,form.dataset.roster,{...data,class_id:v.classId});if(form.dataset.roster==='assign_exam')toast('Đã giao bài.')
    })
   }
@@ -492,15 +508,18 @@ function portalPage(){
   };
   upload.onsubmit=e=>{
    e.preventDefault();
-   const draft={title:f.title.value.trim(),subject:f.subject.value.trim(),questions:f.questions.value,theory:f.theory?.value.trim()||'',slides:f.slides?.value.trim()||''};
+   const draft={destination:benchmark?v.classId:f.destination.value,title:f.title.value.trim(),subject:f.subject.value.trim(),questions:f.questions.value,theory:f.theory?.value.trim()||'',slides:f.slides?.value.trim()||''};
    const old=v.examDraft;
-   draft.id=old?.id&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions&&old.theory===draft.theory&&old.slides===draft.slides?old.id:uid();
+   draft.id=old?.id&&old.destination===draft.destination&&old.title===draft.title&&old.subject===draft.subject&&old.questions===draft.questions&&old.theory===draft.theory&&old.slides===draft.slides?old.id:uid();
    v.examDraft=draft;
    return portalWork(v,async()=>{
     if((draft.theory||draft.slides)&&!v.dashboard.supports_theory)throw Error('Máy chủ chưa hỗ trợ lưu lý thuyết. Hãy liên hệ quản trị viên cập nhật Mastery.');
-    const parsed=parseSelectedExam(draft.questions);
-     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:v.classId,exam_id:draft.id,title:draft.title,subject:draft.subject,...theoryPayload(draft),...parsed});
-    v.examDraft=null;toast('Đã lưu đề.')
+    if(!draft.title)throw Error('Nhập tên đề.');
+    if(!benchmark&&!draft.questions.trim()&&!draft.theory&&!draft.slides)throw Error('Thêm lý thuyết, slide Canva hoặc câu hỏi.');
+    if(!benchmark&&!v.dashboard.library&&(!draft.destination||!draft.questions.trim()||!draft.subject))throw Error('Máy chủ cần cập nhật để lưu chuyên đề không có lớp, môn hoặc câu hỏi.');
+    const parsed=!benchmark&&!draft.questions.trim()?{questions:[]}:parseSelectedExam(draft.questions);
+     v.dashboard=await portalCall(v,parsed.benchmark?'upload_benchmark':'upload_exam',{class_id:draft.destination||null,exam_id:draft.id,title:draft.title,subject:draft.subject,...theoryPayload(draft),...parsed});
+    v.savedLesson=draft.id;v.classId=draft.destination||null;v.examDraft=null;toast(v.classId?'Đã lưu đề.':'Đã lưu vào kho riêng.')
    })
   }
  }
@@ -545,7 +564,7 @@ document.addEventListener('click',async e=>{
   return
  }
  if(op==='edit-theory'){
-  const item=v.dashboard.classes.find(c=>c.id===v.classId).exams.find(e=>e.id===b.dataset.exam);
+  const item=(v.classId?v.dashboard.classes.find(c=>c.id===v.classId).exams:v.dashboard.library).find(e=>e.id===b.dataset.exam);
   dialog(item.title,`<form id="editTheory">${theoryFields(item)}<p class="err" role="alert"></p><button class="btn primary">Lưu lý thuyết</button></form>`);
   const form=$('#editTheory');
   form.onsubmit=async event=>{
@@ -591,7 +610,7 @@ document.addEventListener('click',async e=>{
  if(op==='tutor-nav'&&v.dashboard?.role==='tutor'&&Object.hasOwn(tutorSections,b.dataset.id)){
   const view=b.dataset.id;
   const selected=v.dashboard.classes.find(c=>c.id===v.classId)||(v.dashboard.classes.length===1?v.dashboard.classes[0]:null);
-  v.classId=['overview','class-list'].includes(view)?null:selected?.id;
+  v.classId=['overview','class-list','exams'].includes(view)?null:selected?.id;
   v.classView=view;if(view==='roster'&&v.classId)return loadChoices();v.examDraft=null;v.message='';portalPage();window.scrollTo(0,0);return
  }
  if(['roster','exams','benchmark','results','class-list'].includes(op)){
@@ -602,7 +621,7 @@ document.addEventListener('click',async e=>{
   return portalWork(v,async()=>{
    const data=await portalCall(v,op,{class_id:v.classId,exam_id:b.dataset.exam,student_id:b.dataset.student,username:b.dataset.username});
    if(op==='read_exam'){
-    v.examDraft={theory:data.theory,slides:data.slides,title:data.title+' (bản sao)',subject:data.subject,questions:JSON.stringify(data.benchmark?benchmarkSource(data):data.questions,null,2)};
+    v.examDraft={theory:data.theory,slides:data.slides,title:data.title+' (bản sao)',subject:data.subject,questions:!data.questions.length?'':JSON.stringify(data.benchmark?benchmarkSource(data):data.questions,null,2)};
     toast('Có thể chỉnh sửa rồi lưu thành đề mới.');window.scrollTo(0,0)
    }else{v.dashboard=data;if(op==='delete_class')v.classId=null;toast('Đã cập nhật.')}
   })

@@ -86,6 +86,11 @@ alter table nh_private.attempts enable row level security;
 drop function if exists public.nh_owner(text,text,jsonb);
 drop function if exists nh_private.rotate_owner_key();
 
+-- An unassigned lesson belongs to its tutor until it is moved into a class.
+alter table nh_private.class_exams alter column class_id drop not null;
+alter table nh_private.class_exams add column if not exists library_owner uuid references nh_private.accounts(id) on delete cascade;
+alter table nh_private.class_exams drop constraint if exists lesson_location;
+alter table nh_private.class_exams add constraint lesson_location check ((class_id is null) <> (library_owner is null));
 alter table nh_private.class_exams add column if not exists theory text not null default '';
 alter table nh_private.class_exams add column if not exists slides text not null default '';
 alter table nh_private.class_exams add column if not exists benchmark jsonb;
@@ -252,6 +257,12 @@ begin
   elsif p_op in ('upload_exam','update_theory') and coalesce(p_data->>'slides','')<>''
    and (p_data->>'slides') !~ '^https://www[.]canva[.]com/design/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?/view$'
    then raise exception 'Link xem Canva không hợp lệ.';
+  elsif p_op='place_lesson' then
+   select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
+   if not found then raise sqlstate 'PT403' using message='Hãy chọn lớp của bạn.'; end if;
+   update class_exams set class_id=target_class,library_owner=null
+    where id=(p_data->>'exam_id')::uuid and library_owner=a.id;
+   if not found then raise exception 'Chuyên đề không còn trong kho riêng.'; end if;
   elsif p_op='create_class' then
    if jsonb_typeof(p_data->'name') is distinct from 'string' or length(btrim(p_data->>'name')) not between 1 and 100
     then raise exception 'Nhập tên lớp từ 1 đến 100 ký tự.'; end if;
@@ -280,13 +291,16 @@ begin
    end if;
   elsif p_op in ('upload_exam','upload_benchmark','assign_exam') then
    select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
-   if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể giao bài trong lớp của mình.'; end if;
+   if not found and not (p_op='upload_exam' and p_data->>'class_id' is null) then raise sqlstate 'PT403' using message='Bạn chỉ có thể giao bài trong lớp của mình.'; end if;
    exam_key:=(p_data->>'exam_id')::uuid;
    if p_op in ('upload_exam','upload_benchmark') then
     if (p_op='upload_benchmark') <> (p_data ? 'benchmark') then raise exception 'Kiểm tra loại đề.'; end if;
-    if coalesce(length(btrim(p_data->>'title')),0)=0 or coalesce(length(btrim(p_data->>'subject')),0)=0
-     or jsonb_typeof(p_data->'questions') is distinct from 'array' or jsonb_array_length(p_data->'questions')=0
-     then raise exception 'Nhập tên đề, môn học và nội dung câu hỏi.'; end if;
+    if coalesce(btrim(p_data->>'title'),'')='' then raise exception 'Nhập tên đề.'; end if;
+    if jsonb_typeof(p_data->'questions') is distinct from 'array' then raise exception 'Danh sách câu hỏi không hợp lệ.'; end if;
+    if p_op='upload_benchmark' and (coalesce(btrim(p_data->>'subject'),'')='' or jsonb_array_length(p_data->'questions')=0)
+     then raise exception 'Benchmark cần môn học và câu hỏi.'; end if;
+    if jsonb_array_length(p_data->'questions')=0 and coalesce(p_data->>'theory','') !~ '[^[:space:]]' and coalesce(p_data->>'slides','')=''
+     then raise exception 'Thêm lý thuyết, slide Canva hoặc câu hỏi.'; end if;
     for q in select value from jsonb_array_elements(p_data->'questions') loop
      if jsonb_typeof(q->'text') is distinct from 'string' or btrim(q->>'text')=''
       or jsonb_typeof(q->'options') is distinct from 'array' or jsonb_array_length(q->'options')<>4
@@ -301,13 +315,13 @@ begin
       or exists(select 1 from jsonb_array_elements(p_data->'questions') x group by x->>'q_id' having count(*)>1)
       then raise exception 'Định dạng Benchmark không hợp lệ.'; end if;
     end if;
-    insert into class_exams(id,class_id,title,subject,questions,benchmark,theory,slides)
-    values(exam_key,target_class,btrim(p_data->>'title'),btrim(p_data->>'subject'),p_data->'questions',p_data->'benchmark',coalesce(p_data->>'theory',''),coalesce(p_data->>'slides',''))
+    insert into class_exams(id,class_id,library_owner,title,subject,questions,benchmark,theory,slides)
+    values(exam_key,target_class,case when target_class is null then a.id end,btrim(p_data->>'title'),coalesce(btrim(p_data->>'subject'),''),p_data->'questions',p_data->'benchmark',coalesce(p_data->>'theory',''),coalesce(p_data->>'slides',''))
     on conflict(id) do nothing;
-    if not exists(select 1 from class_exams where id=exam_key and class_id=target_class and questions=p_data->'questions'
-     and theory=coalesce(p_data->>'theory','') and slides=coalesce(p_data->>'slides','') and benchmark is not distinct from (p_data->'benchmark') and title=btrim(p_data->>'title') and subject=btrim(p_data->>'subject')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
+    if not exists(select 1 from class_exams where id=exam_key and (class_id=target_class or (target_class is null and library_owner=a.id)) and questions=p_data->'questions'
+     and theory=coalesce(p_data->>'theory','') and slides=coalesce(p_data->>'slides','') and benchmark is not distinct from (p_data->'benchmark') and title=btrim(p_data->>'title') and subject=coalesce(btrim(p_data->>'subject'),'')) then raise exception 'Đề trùng mã. Hãy mở lại biểu mẫu.'; end if;
    else
-    if not exists(select 1 from class_exams where id=exam_key and class_id=target_class)
+    if not exists(select 1 from class_exams where id=exam_key and (class_id=target_class or (target_class is null and library_owner=a.id)))
      then raise exception 'Đề không thuộc lớp này.'; end if;
     if not exists(select 1 from class_students where class_id=target_class and
       (p_data->>'recipient'='all' or student_id::text=p_data->>'recipient'))
@@ -317,7 +331,8 @@ begin
    end if;
   elsif p_op in ('rename_class','delete_class','remove_student','unlink_parent','withdraw','delete_exam','read_exam','update_theory') then
    select id into target_class from tutor_classes where id=(p_data->>'class_id')::uuid and tutor_id=a.id for update;
-   if not found then raise sqlstate 'PT403' using message='Bạn chỉ có thể quản lý lớp của mình.'; end if;
+   if not found and not (p_op in ('update_theory','read_exam','delete_exam') and p_data->>'class_id' is null)
+    then raise sqlstate 'PT403' using message='Bạn chỉ có thể quản lý lớp của mình.'; end if;
    target_student:=(p_data->>'student_id')::uuid;
    exam_key:=(p_data->>'exam_id')::uuid;
    case p_op
@@ -338,21 +353,28 @@ begin
     when 'delete_exam' then
      if exists(select 1 from exam_recipients where class_id=target_class and exam_id=exam_key)
       then raise exception 'Hãy thu hồi các bài đã giao trước khi xóa đề.'; end if;
-     delete from attempts where topic_id='exam:'||exam_key and exists(select 1 from class_exams where class_id=target_class and id=exam_key);
-     delete from class_exams where class_id=target_class and id=exam_key;
+     delete from attempts where topic_id='exam:'||exam_key and exists(select 1 from class_exams where (class_id=target_class or (target_class is null and library_owner=a.id)) and id=exam_key);
+     delete from class_exams where (class_id=target_class or (target_class is null and library_owner=a.id)) and id=exam_key;
     when 'update_theory' then
+     if coalesce(p_data->>'theory','') !~ '[^[:space:]]' and coalesce(p_data->>'slides','')=''
+      and exists(select 1 from class_exams where id=exam_key and (class_id=target_class or (target_class is null and library_owner=a.id)) and jsonb_array_length(questions)=0)
+      then raise exception 'Giữ lại lý thuyết hoặc slide Canva cho bài không có câu hỏi.'; end if;
      update class_exams set theory=coalesce(p_data->>'theory',''),slides=coalesce(p_data->>'slides','')
-      where id=exam_key and class_id=target_class and benchmark is null;
+      where id=exam_key and (class_id=target_class or (target_class is null and library_owner=a.id)) and benchmark is null;
      if not found then raise exception 'Không tìm thấy chuyên đề trong lớp.'; end if;
     when 'read_exam' then
-     select to_jsonb(e) into result from class_exams e where class_id=target_class and id=exam_key;
+     select to_jsonb(e) into result from class_exams e where (class_id=target_class or (target_class is null and library_owner=a.id)) and id=exam_key;
      if not found then raise exception 'Đề không thuộc lớp này.'; end if;
      return result;
    end case;
   elsif p_op is distinct from 'dashboard' then
    raise sqlstate 'PT403' using message='Thao tác không dành cho tài khoản gia sư.';
   end if;
-  return jsonb_build_object('role',a.role,'username',a.username,'supports_theory',true,'classes',(
+  return jsonb_build_object('role',a.role,'username',a.username,'supports_theory',true,
+   'library',(select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,
+    'theory',e.theory,'slides',e.slides,'count',jsonb_array_length(e.questions)) order by e.created_at desc),'[]')
+    from class_exams e where e.library_owner=a.id),
+   'classes',(
    select coalesce(jsonb_agg(jsonb_build_object('id',tc.id,'name',tc.name,'exams',(
     select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'subject',e.subject,'count',jsonb_array_length(e.questions),
      'theory',e.theory,'slides',e.slides,'benchmark',e.benchmark is not null,'guest_open',e.guest_link is not null,
@@ -385,7 +407,7 @@ begin
     from jsonb_array_elements(c->'profiles') p where p->>'id'=any(a.profiles);
   select result || coalesce(jsonb_agg(item order by item->>'name'),'[]') into result from (
    select jsonb_build_object('id','account:'||st.id,'name',st.username||' · '||tc.name,'topics',
-    jsonb_agg(jsonb_build_object('id','exam:'||e.id,'title',e.title,'subject',e.subject||' · '||tc.name,
+    jsonb_agg(jsonb_build_object('id','exam:'||e.id,'title',e.title,'subject',concat_ws(' · ',nullif(e.subject,''),tc.name),
      'theory',e.theory,'slides',e.slides,'benchmark',e.benchmark is not null,'duration',e.benchmark->'duration_seconds',
      'total',jsonb_array_length(e.questions),'progress',(select nh_private.summary(r) from attempts r
       where r.profile_id='account:'||st.id and r.topic_id='exam:'||e.id
@@ -418,6 +440,7 @@ begin
    select value into t from jsonb_array_elements(c->'topics') where value->>'id'=p_data->>'topic' and (prof->'assigned') ? (value->>'id');
   end if;
   if t is null then raise sqlstate 'PT403' using message='Bài này chưa được giao.'; end if;
+  if jsonb_array_length(t->'questions')=0 then raise exception 'Chuyên đề này chỉ có lý thuyết.'; end if;
   -- Serialise concurrent starts for one profile/topic. Retried starts resume the open attempt.
   perform pg_advisory_xact_lock(hashtext(learner),hashtext(t->>'id'));
   select * into run from attempts where profile_id=learner and topic_id=t->>'id' and not complete;
